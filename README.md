@@ -18,7 +18,7 @@ The page uses [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_A
 1. Open `index.html` in your browser.
 2. Choose your `.binX` file. The page checks it before you can continue.
 3. Switch the radio off and plug in the USB cable.
-4. Hold **EXIT** and **BAND** together, then switch the radio on. The screen stays black, which is normal.
+4. Hold **EXIT** and **BAND** together, then switch the radio on. The screen should display a PC Icon and the word 'UPDATE', which is normal.
 5. Click **Flash radio**. If the browser asks for a device, pick **KD32 Custm HID**.
 6. Leave the cable in and the radio on until the page says it's done.
 
