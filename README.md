@@ -1,7 +1,7 @@
 
 # nicFW web flasher for the Radtel RM-08 & Vector Font Converter
 
-Open the flasher here: [Run in browser](https://nicsure.github.io/RM-08_Web_Firmware_Flasher/)
+Open the flasher here: [Run in browser](https://nicsure.github.io/RM-08_Web_Firmware_Flasher/)  
 open the SVG vector font converter here: [Run in browser](https://nicsure.github.io/RM-08_Web_Firmware_Flasher/nicfw_vector_font_converter.html)
 
 A web page that installs firmware on the Radtel RM-08 over USB. It is designed for Windows, macOS, Linux and ChromeOS in a Chromium-based browser, with no software to install.
