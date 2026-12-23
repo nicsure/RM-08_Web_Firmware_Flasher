@@ -6,8 +6,6 @@ A web page that installs firmware on the Radtel RM-08 over USB. It is designed f
 
 The page uses [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API) to talk to the bootloader that comes with the radio. Your firmware file is never uploaded anywhere.
 
-> [!WARNING]
-> This is new and has not yet been confirmed on a real radio. So far it has been tested against the radio's bootloader code in an emulator. Use it at your own risk.
 
 ## What you need
 
