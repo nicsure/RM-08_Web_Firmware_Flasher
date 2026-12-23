@@ -100,7 +100,7 @@
       <div><label for="descent">Descent (SVG units)</label>
         <input id="descent" type="number" step="any" placeholder="From SVG"></div>
     </div>
-    <p class="small">The converter maps a common cell from X=0 to the cell width, and Y from ascent to -descent. SVG font coordinates normally have positive Y upwards; output coordinates have positive Y downwards. Leave fields blank to use SVG font metrics where available.</p>
+    <p class="small">The converter maps a common cell from X=0 to the cell width, and Y from ascent to descent. SVG font coordinates normally have positive Y upwards and a negative descent; output coordinates have positive Y downwards. Leave fields blank to use SVG font metrics where available.</p>
   </section>
 
   <section class="panel">
@@ -327,9 +327,9 @@
     const descent = descentInput ? Number(descentInput) : parsed.descent;
     if (!(cellWidth > 0) || !Number.isFinite(cellWidth)) err("Cell width must be a positive number.");
     if (!(ascent > 0) || !Number.isFinite(ascent)) err("Ascent must be a positive number.");
-    if (!(descent >= 0) || !Number.isFinite(descent)) err("Descent must be zero or greater.");
-
-    const verticalSpan = ascent + descent;
+    if (!Number.isFinite(descent)) err("Descent must be a valid number (SVG font descent is normally negative).");
+    const verticalSpan = ascent - descent;
+    if (!(verticalSpan > 0) || !Number.isFinite(verticalSpan)) err("The ascent must be greater than the descent.");
     const compiled = [];
     const report = [];
     let errors = 0, maxPairs = 0, valid = 0;
