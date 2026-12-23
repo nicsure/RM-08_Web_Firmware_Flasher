@@ -24,11 +24,11 @@ The page uses [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_A
 
 ## If something goes wrong
 
-**The update stopped part way.** Switch the radio off, put it back in update mode and flash again. The page never writes to the bootloader, so you can retry.
+**The update stopped part way.** Switch the radio off (you may need to disconnect the power cable), put it back in update mode and flash again. The page never writes to the bootloader, so you can retry.
 
 **The page says the radio isn't in update mode.** The radio's normal firmware uses the same USB name as its bootloader. Switch it off and repeat step 4.
 
-**The radio isn't in the list.** Check that the screen is black, and try another USB cable.
+**The radio isn't in the list.** Check that the screen on the radio is displaying the PC Icon and the word "UPDATE", and try another USB cable.
 
 **Linux can't open the device.** Save this line as `/etc/udev/rules.d/70-rm08.rules`:
 
@@ -88,8 +88,6 @@ The radio answers each message with the same command and a status in the argumen
 | `E5` | Unknown or unexpected command |
 
 ## Credits
-
-The [Sarsat_RM-08](https://github.com/f4dvk/Sarsat_RM-08) project documented this bootloader's protocol and published a Python flasher for it. This page is a separate implementation.
 
 This project is not affiliated with or endorsed by Radtel.
 
