@@ -87,8 +87,6 @@ The radio answers each message with the same command and a status in the argumen
 | `E3` | Flash write failed |
 | `E5` | Unknown or unexpected command |
 
-## Credits
-
 This project is not affiliated with or endorsed by Radtel.
 
 ## Licence
