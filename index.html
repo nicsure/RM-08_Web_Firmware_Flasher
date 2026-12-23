@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nicFW flasher for the RM-08</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f4f1;--panel:#fff;--ink:#1c211d;--dim:#5b645d;--line:#cfd5cf;--go:#1f6b43;--goink:#fff;--bad:#a8281c;--track:#dfe4df}
+@media(prefers-color-scheme:dark){:root{--bg:#151917;--panel:#1e2421;--ink:#e6ebe7;--dim:#9ba69e;--line:#37403a;--go:#6fcf97;--goink:#0d1a12;--bad:#ff9384;--track:#323a35}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:40rem;margin:0 auto;padding:2rem 1rem 3rem}
+h1{font-size:1.6rem;line-height:1.2;margin:0 0 .3rem}
+h2{font-size:1.05rem;margin:0 0 .4rem}
+p{margin:0 0 .6rem}
+.dim{color:var(--dim)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1rem;margin-top:1rem}
+section>:last-child{margin-bottom:0}
+input[type=file]{font:inherit;max-width:100%}
+button{font:inherit;font-weight:600;border:0;border-radius:5px;padding:.6rem 1.2rem;background:var(--go);color:var(--goink);cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+progress{display:block;width:100%;height:14px;margin:1rem 0 .5rem;accent-color:var(--go);background:var(--track)}
+.msg{overflow-wrap:anywhere}
+.bad{color:var(--bad);font-weight:600}
+.good{color:var(--go);font-weight:600}
+code,pre{font-family:ui-monospace,Consolas,monospace;font-size:.88em}
+pre{overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:.6rem;border-radius:4px;margin:0 0 .6rem}
+summary{cursor:pointer;font-weight:600}
+details>:nth-child(2){margin-top:.6rem}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>nicFW flasher for the RM-08</h1>
+<p class="dim">Your firmware file stays on this computer. It goes straight from this page to the radio over USB.</p>
+
+<section id="unsupported" hidden>
+<p class="bad">This browser can't talk to the radio.</p>
+<p id="unsupportedWhy"></p>
+</section>
+
+<section>
+<h2>1. Choose the firmware</h2>
+<p><label for="file">Firmware file (<code>.binX</code>)</label></p>
+<p><input type="file" id="file" accept=".binX,.binx"></p>
+<p id="fileMsg" class="msg" role="status"></p>
+</section>
+
+<section>
+<h2>2. Put the radio in update mode</h2>
+<p>Switch the radio off and plug in the USB cable. Hold <b>EXIT</b> and <b>BAND</b> together, then switch it on. The screen stays black. That is normal.</p>
+</section>
+
+<section>
+<h2>3. Flash</h2>
+<p>Your browser may ask which device to use. Pick <b>KD32 Custm HID</b>. Leave the cable in and the radio on until it finishes.</p>
+<p><button id="flash" disabled>Flash radio</button></p>
+<progress id="bar" max="100" value="0" aria-label="Flashing progress" hidden></progress>
+<p id="status" class="msg" role="status"></p>
+</section>
+
+<section>
+<details>
+<summary>If something goes wrong</summary>
+<p><b>The update stopped part way.</b> Switch the radio off, put it back in update mode and flash again. This page never writes to the part of the radio that handles updates.</p>
+<p><b>The radio isn't in the list.</b> Check that the screen is black, and that the cable carries data as well as power.</p>
+<p><b>Linux says the device can't be opened.</b> Your account needs permission first. Save this line as <code>/etc/udev/rules.d/70-rm08.rules</code>, run <code>sudo udevadm control --reload</code>, then unplug the radio and plug it back in.</p>
+<pre>KERNEL=="hidraw*", ATTRS{idVendor}=="2e3c", ATTRS{idProduct}=="5745", MODE="0660", TAG+="uaccess"</pre>
+</details>
+<details>
+<summary>Log</summary>
+<pre id="log">Nothing yet.</pre>
+</details>
+</section>
+</main>
+
+<script>
+"use strict";
+// Radtel RM-08 factory bootloader, USB HID 2E3C:5745.
+// Frame (64 bytes, report ID F0 first): F0, len, cmd, arg hi, arg lo, data, CRC hi, CRC lo, FF padding.
+// len counts cmd..CRC. CRC-16 poly 1021, start 0, over cmd..data.
+// Reply: F0, 05, cmd, 00, status, CRC hi, CRC lo.
+const REPORT_ID = 0xF0, VID = 0x2E3C, PID = 0x5745;
+const CMD_HELLO = 0x01, CMD_DATA = 0x03, CMD_TOTAL = 0x04, CMD_END = 0x45;
+const OK = 0x06, ERR_ORDER = 0xE2;
+const ERRORS = {
+  0xE1: "it received a damaged message",
+  0xE2: "a block arrived out of order",
+  0xE3: "writing to its flash memory failed",
+  0xE5: "it wasn't expecting that command"
+};
+const BLOCK = 56;
+const APP_BASE = 0x08004000;
+// One block more and the bootloader erases the sector at 0x08080000, where the icons are.
+const MAX_SIZE = 507864;
+const TAG_OFFSET = 0x7E0, TAG = "C8000       ";
+const CLEAR_HEAD = 0x800, CLEAR_TAIL_BLOCKS = 10;
+const KEYS = [null, "KDHT", "RBGI"];
+
+const $ = id => document.getElementById(id);
+let image = null, busy = false;
+
+function crc16(bytes) {
+  let crc = 0;
+  for (const b of bytes) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++) crc = (crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1) & 0xFFFF;
+  }
+  return crc;
+}
+
+// The 63 bytes that follow the report ID.
+function buildReport(cmd, arg, data) {
+  const body = [cmd, arg >> 8 & 0xFF, arg & 0xFF, ...data];
+  const crc = crc16(body);
+  const out = new Uint8Array(63).fill(0xFF);
+  out.set([body.length + 2, ...body, crc >> 8, crc & 0xFF]);
+  return out;
+}
+
+function parseReply(b) {
+  if (b.length < 6 || b[0] !== 5) return null;
+  if (crc16(b.subarray(1, 4)) !== (b[4] << 8 | b[5])) return null;
+  return { cmd: b[1], status: b[2] << 8 | b[3] };
+}
+
+// Same unscrambling as the bootloader. Used only to check the file.
+function unscramble(d) {
+  const out = d.slice(), end = d.length - CLEAR_TAIL_BLOCKS * BLOCK;
+  for (let i = CLEAR_HEAD; i < end; i++) {
+    const key = KEYS[Math.floor(i / BLOCK) % 3];
+    if (!key || d[i] === 0 || d[i] === 0xFF) continue;
+    const x = d[i] ^ key.charCodeAt(i % 4);
+    if (x !== 0 && x !== 0xFF) out[i] = x;
+  }
+  return out;
+}
+
+// Counts Thumb BL instructions that land inside the image, looking only at the scrambled blocks.
+// Real code has many, scrambled code has few.
+function countCalls(d) {
+  let n = 0;
+  const end = d.length - CLEAR_TAIL_BLOCKS * BLOCK - 3;
+  for (let i = CLEAR_HEAD; i < end; i += 2) {
+    if (Math.floor(i / BLOCK) % 3 === 0 || Math.floor((i + 3) / BLOCK) % 3 === 0) continue;
+    const a = d[i] | d[i + 1] << 8, b = d[i + 2] | d[i + 3] << 8;
+    if ((a & 0xF800) !== 0xF000 || (b & 0xD000) !== 0xD000) continue;
+    const s = a >> 10 & 1, i1 = 1 ^ (b >> 13 & 1) ^ s, i2 = 1 ^ (b >> 11 & 1) ^ s;
+    const off = (s ? -(1 << 24) : 0) + (i1 << 23 | i2 << 22 | (a & 0x3FF) << 12 | (b & 0x7FF) << 1);
+    const target = i + 4 + off;
+    if (target >= 0 && target < d.length) n++;
+  }
+  return n;
+}
+
+// Returns a problem to show, or null if the file is good to send.
+function checkImage(d) {
+  if (d.length < CLEAR_HEAD + CLEAR_TAIL_BLOCKS * BLOCK) return "This file is too small to be RM-08 firmware.";
+  if (d.length > MAX_SIZE) return `This file is too big (${d.length.toLocaleString()} bytes). Anything over ${MAX_SIZE.toLocaleString()} would erase the radio's icons.`;
+  if (String.fromCharCode(...d.subarray(TAG_OFFSET, TAG_OFFSET + TAG.length)) !== TAG)
+    return "This isn't RM-08 firmware. The model tag the radio looks for is missing.";
+  const v = new DataView(d.buffer, d.byteOffset);
+  const sp = v.getUint32(0, true), reset = v.getUint32(4, true);
+  if ((sp & 0x2FFE0000) !== 0x20000000 || !(reset & 1) || reset < APP_BASE || reset >= APP_BASE + d.length)
+    return "This isn't RM-08 firmware. Its start address is wrong.";
+  if (d.length % BLOCK) return "This file isn't a complete .binX. Its length should be a multiple of 56 bytes.";
+  if (countCalls(d) >= countCalls(unscramble(d)))
+    return "This looks like a plain .bin file. Choose the .binX version, because the radio would scramble this one.";
+  return null;
+}
+
+function log(text) {
+  const el = $("log"), line = new Date().toLocaleTimeString() + "  " + text;
+  el.textContent = el.textContent === "Nothing yet." ? line : el.textContent + "\n" + line;
+}
+
+function show(el, text, kind = "") {
+  el.textContent = text;
+  el.className = "msg " + kind;
+}
+
+class Link {
+  constructor(device) {
+    this.device = device;
+    this.queue = [];
+    this.wake = null;
+    this.gone = false;
+    this.onReport = e => {
+      if (e.reportId !== REPORT_ID) return;
+      const r = parseReply(new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength));
+      if (r) { this.queue.push(r); this.wake?.(); }
+    };
+    this.onGone = e => { if (e.device === device) { this.gone = true; this.wake?.(); } };
+  }
+  async open() {
+    if (!this.device.opened) await this.device.open();
+    this.device.addEventListener("inputreport", this.onReport);
+    navigator.hid.addEventListener("disconnect", this.onGone);
+  }
+  async close() {
+    this.device.removeEventListener("inputreport", this.onReport);
+    navigator.hid.removeEventListener("disconnect", this.onGone);
+    try { await this.device.close(); } catch {}
+  }
+  // Next reply to cmd as a status number, or null on timeout.
+  async reply(cmd, ms) {
+    const until = performance.now() + ms;
+    for (;;) {
+      while (this.queue.length) {
+        const r = this.queue.shift();
+        if (r.cmd === cmd) return r.status;
+      }
+      if (this.gone) throw new Error("The radio disconnected.");
+      const left = until - performance.now();
+      if (left <= 0) return null;
+      await new Promise(done => {
+        const t = setTimeout(done, left);
+        this.wake = () => { clearTimeout(t); done(); };
+      });
+      this.wake = null;
+    }
+  }
+  async send(cmd, arg, data) {
+    if (this.gone) throw new Error("The radio disconnected.");
+    this.queue.length = 0;
+    try {
+      await this.device.sendReport(REPORT_ID, buildReport(cmd, arg, data));
+    } catch (e) {
+      log(`Send failed: ${e.message}`);
+      throw new Error("The connection to the radio was lost.");
+    }
+  }
+  async request(cmd, arg, data, { ms = 3000, tries = 3 } = {}) {
+    for (let t = 1; t <= tries; t++) {
+      await this.send(cmd, arg, data);
+      const status = await this.reply(cmd, ms);
+      if (status === null) {
+        log(`No reply to command ${cmd.toString(16)}, block ${arg}, try ${t}`);
+        continue;
+      }
+      // A late reply to an earlier try would be mistaken for the next block's, so let it arrive now.
+      if (t > 1) while (await this.reply(cmd, 300) !== null);
+      if (status === OK) return true;
+      // Only the reply was lost: the radio has this block and has moved on to the next.
+      if (t > 1 && cmd === CMD_DATA && status === ERR_ORDER) return true;
+      log(`Command ${cmd.toString(16)}, block ${arg}: status ${status.toString(16)}`);
+      throw new Error(`The radio reported a problem: ${ERRORS[status] ?? "error " + status.toString(16)}.`);
+    }
+    return false;
+  }
+}
+
+async function pickDevice() {
+  const known = (await navigator.hid.getDevices()).filter(d => d.vendorId === VID && d.productId === PID);
+  if (known.length === 1) return known[0];
+  const [d] = await navigator.hid.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
+  return d;
+}
+
+async function flash(link, d, onProgress) {
+  const total = d.length / BLOCK;
+  if (!await link.request(CMD_HELLO, 0, [...new TextEncoder().encode("BOOTLOADER")], { ms: 1500 }))
+    throw new Error("The radio is connected but isn't in update mode. Switch it off, hold EXIT and BAND, and switch it on again.");
+  log("Radio is in update mode");
+  if (!await link.request(CMD_TOTAL, 0, [total >> 8, total & 0xFF]))
+    throw new Error("The radio stopped answering.");
+  for (let i = 0; i < total; i++) {
+    if (!await link.request(CMD_DATA, i, d.subarray(i * BLOCK, (i + 1) * BLOCK)))
+      throw new Error("The radio stopped answering.");
+    onProgress(i + 1, total);
+  }
+  // Every block is written by now. The radio may restart before its last reply gets out.
+  try { return await link.request(CMD_END, 0, [], { tries: 1 }); }
+  catch (e) { log(`After the last block: ${e.message}`); return false; }
+}
+
+function refresh() {
+  $("flash").disabled = busy || !image || !navigator.hid;
+  $("file").disabled = busy;
+}
+
+$("file").addEventListener("change", async () => {
+  image = null;
+  refresh();
+  const f = $("file").files[0];
+  if (!f) return show($("fileMsg"), "");
+  let d;
+  try { d = new Uint8Array(await f.arrayBuffer()); }
+  catch { return show($("fileMsg"), "The file couldn't be read. Choose it again.", "bad"); }
+  if (f !== $("file").files[0]) return;
+  const problem = checkImage(d);
+  if (problem) return show($("fileMsg"), problem, "bad");
+  image = d;
+  show($("fileMsg"), `${f.name} looks right (${d.length.toLocaleString()} bytes).`, "good");
+  log(`${f.name}: ${d.length} bytes, CRC-16 ${crc16(d).toString(16).padStart(4, "0")}`);
+  refresh();
+});
+
+$("flash").addEventListener("click", async () => {
+  const d = image;
+  let link = null, lock = null, started = false;
+  busy = true;
+  refresh();
+  show($("status"), "");
+  $("bar").hidden = true;
+  try {
+    const device = await pickDevice();
+    if (!device) { show($("status"), "No radio was chosen."); return; }
+    link = new Link(device);
+    try { await link.open(); }
+    catch (e) {
+      log(`Open failed: ${e.message}`);
+      throw new Error("The radio couldn't be opened. Close any other program using it. On Linux, see the help below.");
+    }
+    try { lock = await navigator.wakeLock?.request("screen"); } catch {}
+    show($("status"), "Connecting…");
+    const t0 = performance.now();
+    const confirmed = await flash(link, d, (n, total) => {
+      started = true;
+      if (n % 20 && n !== total) return;
+      const pc = Math.floor(100 * n / total);
+      $("bar").hidden = false;
+      $("bar").value = pc;
+      show($("status"), `Writing, ${pc}%. Don't unplug the radio.`);
+    });
+    log(`Finished in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    show($("status"), confirmed
+      ? "Done. The radio accepted every block and is restarting."
+      : "The radio accepted every block but didn't confirm its restart. Switch it off and on again.", "good");
+  } catch (e) {
+    log(`Stopped: ${e.message}`);
+    show($("status"), e.message + (started ? " The update is incomplete. Put the radio back in update mode and flash again." : ""), "bad");
+  } finally {
+    await link?.close();
+    try { await lock?.release(); } catch {}
+    busy = false;
+    refresh();
+  }
+});
+
+addEventListener("beforeunload", e => { if (busy) e.preventDefault(); });
+
+if (!navigator.hid) {
+  $("unsupported").hidden = false;
+  $("unsupportedWhy").textContent = isSecureContext
+    ? "Open this page in Chrome, Edge or another Chromium browser on a computer. Firefox and Safari don't support it."
+    : "Browsers only allow this on a secure page. Open it from an https:// address.";
+}
+</script>
+</body>
+</html>
