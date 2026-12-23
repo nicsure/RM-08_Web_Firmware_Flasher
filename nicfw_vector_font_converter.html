@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nicFW Vector Font Converter</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #11151b; --panel: #1a2029; --panel2: #222a35;
+    --text: #e8edf3; --muted: #9ba8b8; --line: #354252;
+    --accent: #69b7ff; --good: #65d69a; --bad: #ff8585; --warn: #ffd078;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { margin: 0 0 5px; font-size: 25px; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  p { color: var(--muted); margin: 6px 0 0; }
+  .sub { margin-bottom: 22px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+           padding: 18px; margin: 14px 0; }
+  .drop { border: 2px dashed #52647a; border-radius: 10px; padding: 28px 16px;
+          text-align: center; background: #171d26; transition: .15s; }
+  .drop.drag { border-color: var(--accent); background: #1b2a39; }
+  input[type=file] { display: none; }
+  button, .file-button { border: 1px solid #52647a; background: var(--panel2); color: var(--text);
+    border-radius: 8px; padding: 9px 14px; cursor: pointer; font: inherit; }
+  button:hover, .file-button:hover { border-color: var(--accent); }
+  button.primary { background: #1766a6; border-color: #328bd2; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+  .metric { background: var(--panel2); border-radius: 8px; padding: 11px 12px; }
+  .metric strong { display: block; font-size: 20px; }
+  .metric span { color: var(--muted); font-size: 12px; }
+  .status { padding: 10px 12px; border-radius: 8px; background: var(--panel2); margin-top: 12px; }
+  .status.good { border-left: 3px solid var(--good); }
+  .status.bad { border-left: 3px solid var(--bad); }
+  .status.warn { border-left: 3px solid var(--warn); }
+  .settings { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+  label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+  input[type=text], input[type=number] { width: 100%; background: #10151c; color: var(--text);
+    border: 1px solid var(--line); border-radius: 7px; padding: 9px; font: inherit; }
+  .small { font-size: 12px; color: var(--muted); }
+  .glyphs { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px,1fr)); gap: 7px; }
+  .glyph { background: #121820; border: 1px solid var(--line); border-radius: 7px; padding: 7px 4px;
+           text-align: center; min-width: 0; }
+  .glyph.ok { border-color: #347d5b; }
+  .glyph.bad { border-color: #a64c4c; background: #291a1d; }
+  .glyph .char { font-size: 22px; line-height: 1.3; min-height: 29px; }
+  .glyph .code { color: var(--muted); font-size: 10px; }
+  .glyph .count { font-size: 10px; color: var(--muted); }
+  .glyph .count.bad { color: var(--bad); }
+  .report { max-height: 280px; overflow: auto; background: #10151c; border: 1px solid var(--line);
+            border-radius: 8px; padding: 10px 12px; }
+  .report ul { margin: 0; padding-left: 20px; }
+  .report li { margin: 4px 0; }
+  .report .error { color: var(--bad); }
+  .report .warning { color: var(--warn); }
+  .report .info { color: var(--muted); }
+  .preview-wrap { display: grid; grid-template-columns: minmax(180px,260px) 1fr; gap: 16px; align-items: start; }
+  canvas { width: 100%; max-width: 260px; aspect-ratio: 1; background: #fff; border-radius: 8px;
+           image-rendering: pixelated; }
+  pre { white-space: pre; overflow: auto; background: #0d1218; border: 1px solid var(--line);
+        border-radius: 8px; padding: 12px; color: #d6e3f0; max-height: 360px; font-size: 11px; }
+  .hidden { display: none; }
+  @media (max-width: 700px) {
+    .grid { grid-template-columns: repeat(2,1fr); }
+    .settings { grid-template-columns: 1fr; }
+    .preview-wrap { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>nicFW Vector Font Converter</h1>
+  <p class="sub">Convert Stroke Font Studio SVG exports into a fixed-layout C float array.</p>
+
+  <section class="panel">
+    <h2>1. Select SVG font</h2>
+    <div class="drop" id="dropZone">
+      <div style="font-size:28px;margin-bottom:7px">⇧</div>
+      <strong>Drop an SVG file here</strong>
+      <p>or</p>
+      <label class="file-button" for="svgFile" style="display:inline-block;margin-top:10px;color:var(--text);font-size:14px">Choose SVG file</label>
+      <input id="svgFile" type="file" accept=".svg,image/svg+xml">
+      <div id="fileName" class="small" style="margin-top:12px">No file selected</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>2. Font coordinate settings</h2>
+    <div class="settings">
+      <div><label for="cellWidth">Monospaced cell width (SVG units)</label>
+        <input id="cellWidth" type="number" min="1" step="any" placeholder="Auto"></div>
+      <div><label for="ascent">Ascent (SVG units)</label>
+        <input id="ascent" type="number" step="any" placeholder="From SVG"></div>
+      <div><label for="descent">Descent (SVG units)</label>
+        <input id="descent" type="number" step="any" placeholder="From SVG"></div>
+    </div>
+    <p class="small">The converter maps a common cell from X=0 to the cell width, and Y from ascent to -descent. SVG font coordinates normally have positive Y upwards; output coordinates have positive Y downwards. Leave fields blank to use SVG font metrics where available.</p>
+  </section>
+
+  <section class="panel">
+    <h2>3. Validation</h2>
+    <div class="grid">
+      <div class="metric"><strong id="validCount">0 / 96</strong><span>Valid glyphs</span></div>
+      <div class="metric"><strong id="errorCount">0</strong><span>Errors</span></div>
+      <div class="metric"><strong id="maxCount">0</strong><span>Largest glyph</span></div>
+      <div class="metric"><strong>24,576</strong><span>Output bytes (float32)</span></div>
+    </div>
+    <div id="summary" class="status">Select an SVG file to begin.</div>
+    <div id="glyphGrid" class="glyphs" style="margin-top:14px"></div>
+    <div id="report" class="report hidden" style="margin-top:14px"><ul id="reportList"></ul></div>
+  </section>
+
+  <section class="panel">
+    <h2>4. Inspect glyph</h2>
+    <div class="preview-wrap">
+      <div>
+        <canvas id="preview" width="256" height="256"></canvas>
+        <div style="margin-top:9px">
+          <label for="glyphSelect">Glyph</label>
+          <select id="glyphSelect" style="width:100%;padding:9px;background:#10151c;color:var(--text);border:1px solid var(--line);border-radius:7px"></select>
+        </div>
+      </div>
+      <div>
+        <div id="glyphDetails" class="small">Load an SVG to inspect a glyph.</div>
+        <pre id="vertexPreview">// Extracted vertex instructions will appear here.</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>5. Export</h2>
+    <div class="settings">
+      <div><label for="symbolName">C array name</label><input id="symbolName" type="text" value="nicfw_vector_font"></div>
+      <div><label for="fileBase">Output filename (without extension)</label><input id="fileBase" type="text" value="nicfw_vector_font"></div>
+      <div><label>Layout</label><input type="text" value="float [96][64] — flat per glyph" disabled></div>
+    </div>
+    <p class="small">Each glyph is 64 floats: 32 X/Y pairs. -1.0f,-1.0f means pen-up. -2.0f,-2.0f means end of glyph. Remaining pairs are padded with the end marker.</p>
+    <div class="actions">
+      <button class="primary" id="exportButton" disabled>Download C source</button>
+      <button id="copyButton" disabled>Copy C source</button>
+    </div>
+    <div id="exportStatus" class="small" style="margin-top:10px"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const GLYPH_COUNT = 96;
+  const FIRST_CODE = 32;
+  const LAST_CODE = 127;
+  const PAIRS_PER_GLYPH = 32;
+  const FLOATS_PER_GLYPH = 64;
+  const PEN_UP = -1.0;
+  const END_GLYPH = -2.0;
+
+  const $ = id => document.getElementById(id);
+  let fontData = null;
+  let currentSvgName = "";
+  let currentSvgText = "";
+  let generatedC = "";
+
+  const names = [];
+  for (let code = FIRST_CODE; code <= 126; code++) names.push({code, char: code === 32 ? "SPACE" : String.fromCharCode(code)});
+  names.push({code: 127, char: "DEGREE (°)"});
+
+  function fmt(n) {
+    if (Math.abs(n) < 0.0000005) n = 0;
+    return Number(n.toFixed(6)).toString() + "f";
+  }
+  function err(message) { throw new Error(message); }
+  function attrNumber(el, name) {
+    const v = el.getAttribute(name);
+    return v == null || v.trim() === "" ? null : Number(v);
+  }
+
+  function tokenizePath(d) {
+    return d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g) || [];
+  }
+
+  function parsePath(d, glyphLabel) {
+    const tokens = tokenizePath(d || "");
+    const result = [];
+    let i = 0, cmd = null, x = 0, y = 0, sx = 0, sy = 0;
+    let subpathHasPoint = false;
+    const isCommand = t => /^[a-zA-Z]$/.test(t);
+    const number = () => {
+      if (i >= tokens.length || isCommand(tokens[i])) err("Malformed path data in " + glyphLabel + ": expected coordinate.");
+      const n = Number(tokens[i++]);
+      if (!Number.isFinite(n)) err("Invalid coordinate in " + glyphLabel + ".");
+      return n;
+    };
+    const add = (px, py) => {
+      result.push({x:px, y:py, type:"point"});
+      if (result.length > 128) err("Path is excessively complex in " + glyphLabel + ".");
+    };
+    const penUp = () => {
+      if (result.length && result[result.length-1].type !== "pen") result.push({type:"pen"});
+    };
+
+    while (i < tokens.length) {
+      if (isCommand(tokens[i])) cmd = tokens[i++];
+      else if (!cmd) err("Path data has no command in " + glyphLabel + ".");
+
+      const upper = cmd.toUpperCase();
+      const relative = cmd !== upper;
+      if (!"MLHVZ".includes(upper)) {
+        err("Unsupported SVG path command '" + cmd + "' in " + glyphLabel +
+            ". Only M, L, H, V and Z (and lowercase relative forms) are supported.");
+      }
+      if (upper === "Z") {
+        if (subpathHasPoint && (x !== sx || y !== sy)) add(sx, sy);
+        x = sx; y = sy; cmd = null; subpathHasPoint = false;
+        continue;
+      }
+
+      if (i >= tokens.length || isCommand(tokens[i])) err("Missing coordinates for " + cmd + " in " + glyphLabel + ".");
+      if (upper === "M") {
+        const nx = number(), ny = number();
+        x = relative ? x + nx : nx; y = relative ? y + ny : ny;
+        penUp(); add(x,y); sx=x; sy=y; subpathHasPoint=true;
+        // Subsequent coordinate pairs after M are implicit L commands.
+        cmd = relative ? "l" : "L";
+      } else if (upper === "L") {
+        const nx = number(), ny = number();
+        x = relative ? x + nx : nx; y = relative ? y + ny : ny;
+        add(x,y); subpathHasPoint=true;
+      } else if (upper === "H") {
+        const nx = number(); x = relative ? x + nx : nx;
+        add(x,y); subpathHasPoint=true;
+      } else if (upper === "V") {
+        const ny = number(); y = relative ? y + ny : ny;
+        add(x,y); subpathHasPoint=true;
+      }
+    }
+    while (result.length && result[result.length-1].type === "pen") result.pop();
+    return result;
+  }
+
+  function parseSvg(text) {
+    const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+    const parseError = doc.querySelector("parsererror");
+    if (parseError) err("The selected file is not valid XML/SVG: " + parseError.textContent.trim());
+    const root = doc.documentElement;
+    if (!root || root.localName.toLowerCase() !== "svg") err("The selected document does not have an SVG root element.");
+
+    const font = doc.querySelector("font");
+    const fontFace = doc.querySelector("font-face");
+    let unitsPerEm = fontFace ? attrNumber(fontFace, "units-per-em") : null;
+    let ascent = fontFace ? attrNumber(fontFace, "ascent") : null;
+    let descent = fontFace ? attrNumber(fontFace, "descent") : null;
+    let defaultAdvance = font ? attrNumber(font, "horiz-adv-x") : null;
+
+    // Accept either SVG Fonts (<font><glyph ...>) or a simple SVG containing
+    // path elements tagged with data-char / aria-label / id.
+    const glyphElements = font ? Array.from(font.querySelectorAll("glyph")) :
+      Array.from(doc.querySelectorAll("path[data-char], path[aria-label], path[id]"));
+
+    if (!glyphElements.length) err("No SVG font glyphs were found. Expected <font><glyph unicode='…' d='…'> elements, or paths labelled with data-char, aria-label or id.");
+
+    const byCode = new Map();
+    const duplicateCodes = [];
+    for (const el of glyphElements) {
+      let charValue = el.getAttribute("unicode");
+      if (charValue == null) charValue = el.getAttribute("data-char");
+      if (charValue == null) charValue = el.getAttribute("aria-label");
+      if (charValue == null) charValue = el.getAttribute("id");
+      if (charValue == null) continue;
+      let code;
+      if (charValue === "°" || charValue.toLowerCase() === "degree") code = 127;
+      else if (charValue.length === 1) code = charValue.codePointAt(0);
+      else if (/^(U\+[0-9A-Fa-f]{4,6}|&#x?[0-9A-Fa-f]+;)$/.test(charValue)) {
+        const raw = charValue.replace(/^U\+/i,"").replace(/^&#x?/i,"").replace(/;$/,"");
+        code = parseInt(raw, charValue.toLowerCase().startsWith("&#x") || charValue.toUpperCase().startsWith("U+") ? 16 : 10);
+      } else if (/^space$/i.test(charValue)) code = 32;
+      else continue;
+
+      if (code < 32 || (code > 126 && code !== 127)) continue;
+      if (byCode.has(code)) duplicateCodes.push(code);
+      byCode.set(code, el);
+    }
+    if (duplicateCodes.length) err("Duplicate glyph definitions: " + [...new Set(duplicateCodes)].map(c=>labelFor(c)).join(", "));
+
+    // Infer useful metrics from SVG font data if present.
+    if (!unitsPerEm && root.hasAttribute("viewBox")) {
+      const vb = root.getAttribute("viewBox").trim().split(/[ ,]+/).map(Number);
+      if (vb.length === 4 && vb.every(Number.isFinite)) unitsPerEm = vb[3];
+    }
+    if (!unitsPerEm) unitsPerEm = 1000;
+    if (ascent == null) ascent = unitsPerEm * 0.8;
+    if (descent == null) descent = unitsPerEm * 0.2;
+
+    // Monospaced width: prefer font-level advance, otherwise most common glyph advance.
+    let advances = [];
+    for (const el of byCode.values()) {
+      const a = attrNumber(el, "horiz-adv-x");
+      if (a && a > 0) advances.push(a);
+    }
+    let inferredCellWidth = defaultAdvance && defaultAdvance > 0 ? defaultAdvance : null;
+    if (!inferredCellWidth && advances.length) {
+      const sorted = advances.slice().sort((a,b)=>a-b);
+      inferredCellWidth = sorted[Math.floor(sorted.length/2)];
+    }
+    if (!inferredCellWidth) inferredCellWidth = unitsPerEm * 0.6;
+
+    return {byCode, unitsPerEm, ascent, descent, inferredCellWidth, fontFound:!!font};
+  }
+
+  function labelFor(code) {
+    if (code === 32) return "SPACE (32)";
+    if (code === 127) return "DEGREE (127)";
+    return "'" + String.fromCharCode(code) + "' (" + code + ")";
+  }
+
+  function compile(parsed) {
+    const cellWidthInput = $("cellWidth").value.trim();
+    const ascentInput = $("ascent").value.trim();
+    const descentInput = $("descent").value.trim();
+    const cellWidth = cellWidthInput ? Number(cellWidthInput) : parsed.inferredCellWidth;
+    const ascent = ascentInput ? Number(ascentInput) : parsed.ascent;
+    const descent = descentInput ? Number(descentInput) : parsed.descent;
+    if (!(cellWidth > 0) || !Number.isFinite(cellWidth)) err("Cell width must be a positive number.");
+    if (!(ascent > 0) || !Number.isFinite(ascent)) err("Ascent must be a positive number.");
+    if (!(descent >= 0) || !Number.isFinite(descent)) err("Descent must be zero or greater.");
+
+    const verticalSpan = ascent + descent;
+    const compiled = [];
+    const report = [];
+    let errors = 0, maxPairs = 0, valid = 0;
+
+    for (let code = 32; code <= 127; code++) {
+      const el = parsed.byCode.get(code);
+      const label = labelFor(code);
+      let instructions = [];
+      let glyphError = null;
+      if (!el) {
+        if (code === 32) {
+          instructions = [];
+        } else glyphError = "Missing glyph.";
+      } else {
+        const d = el.getAttribute("d") || "";
+        try {
+          instructions = parsePath(d, label);
+          const scaled = [];
+          for (const item of instructions) {
+            if (item.type === "pen") {
+              if (scaled.length && scaled[scaled.length-1].type !== "pen") scaled.push({type:"pen"});
+            } else {
+              // SVG font coordinates: baseline is y=0 and positive Y points upward.
+              const nx = item.x / cellWidth;
+              const ny = (ascent - item.y) / verticalSpan;
+              if (!Number.isFinite(nx) || !Number.isFinite(ny)) err("Non-finite normalised coordinate.");
+              if (nx < 0 || nx > 1 || ny < 0 || ny > 1) {
+                err("Coordinates fall outside the common 0..1 cell. Check cell width/ascent/descent.");
+              }
+              scaled.push({type:"point", x:nx, y:ny});
+            }
+          }
+          while (scaled.length && scaled[scaled.length-1].type === "pen") scaled.pop();
+          instructions = scaled;
+          if (instructions.length > 31) glyphError = "Uses " + instructions.length + " instruction pairs; maximum is 31 before the end marker.";
+        } catch (e) {
+          glyphError = e.message;
+        }
+      }
+      const pairCount = instructions.length;
+      maxPairs = Math.max(maxPairs, pairCount);
+      if (glyphError) {
+        errors++;
+        report.push({type:"error", text:label + ": " + glyphError});
+      } else {
+        valid++;
+        if (code === 32 && !el) report.push({type:"info", text:"SPACE: no outline supplied; emitted as an empty glyph."});
+      }
+      compiled.push({code, label, instructions, error:glyphError, source:el});
+    }
+
+    return {compiled, errors, valid, maxPairs, cellWidth, ascent, descent, unitsPerEm:parsed.unitsPerEm, report};
+  }
+
+  function makeC(result) {
+    const symbol = $("symbolName").value.trim() || "nicfw_vector_font";
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(symbol)) err("C array name must be a valid C identifier.");
+    const lines = [];
+    lines.push("/* Generated by nicFW Vector Font Converter. Do not edit by hand. */");
+    lines.push("#include <stdint.h>");
+    lines.push("");
+    lines.push("/* ASCII 32..126, followed by degree symbol (U+00B0) at index 95. */");
+    lines.push("/* Each glyph contains 32 X/Y pairs (64 floats). */");
+    lines.push("/* -1.0f,-1.0f = pen up; -2.0f,-2.0f = end of glyph. */");
+    lines.push("const float " + symbol + "[96][64] =");
+    lines.push("{");
+    for (const glyph of result.compiled) {
+      if (glyph.error) err("Cannot export: " + glyph.label + " is invalid.");
+      const pairs = glyph.instructions.map(p => p.type === "pen" ? [PEN_UP,PEN_UP] : [p.x,p.y]);
+      pairs.push([END_GLYPH,END_GLYPH]);
+      while (pairs.length < PAIRS_PER_GLYPH) pairs.push([END_GLYPH,END_GLYPH]);
+      lines.push("    { /* " + glyph.label + " */");
+      for (let i=0; i<pairs.length; i+=2) {
+        const a = pairs[i], b = pairs[i+1];
+        const s = "        " + fmt(a[0]) + ", " + fmt(a[1]) + ", " +
+                  fmt(b[0]) + ", " + fmt(b[1]) + (i+2 < pairs.length ? "," : "");
+        lines.push(s);
+      }
+      lines.push("    },");
+    }
+    lines.push("};");
+    lines.push("");
+    lines.push("/* Character lookup: glyph = " + symbol + "[character - 32]. */");
+    return lines.join("\n");
+  }
+
+  function drawPreview(glyph) {
+    const canvas = $("preview"), ctx = canvas.getContext("2d");
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0,0,256,256);
+    ctx.strokeStyle = "#d6dce3"; ctx.lineWidth = 1;
+    ctx.strokeRect(20,20,216,216);
+    ctx.strokeStyle = "#b8c3cf"; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(20,20+216*(glyph ? 0 : 0.8)); ctx.lineTo(236,20+216*(glyph ? 0 : 0.8)); ctx.stroke();
+    ctx.setLineDash([]);
+    if (!glyph || glyph.error) return;
+    ctx.strokeStyle = "#111"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    let pen = false, prev = null;
+    for (const p of glyph.instructions) {
+      if (p.type === "pen") { pen=false; prev=null; continue; }
+      const x=20+p.x*216, y=20+p.y*216;
+      if (pen && prev) {
+        ctx.beginPath(); ctx.moveTo(prev.x,prev.y); ctx.lineTo(x,y); ctx.stroke();
+      }
+      prev={x,y}; pen=true;
+    }
+  }
+
+  function updateUI(result) {
+    fontData = result;
+    $("validCount").textContent = result.valid + " / 96";
+    $("errorCount").textContent = result.errors;
+    $("maxCount").textContent = result.maxPairs;
+    const summary = $("summary");
+    summary.className = "status " + (result.errors ? "bad" : "good");
+    summary.textContent = result.errors
+      ? result.errors + " glyph error(s). Correct the SVG glyphs before exporting."
+      : "All 96 glyph slots validated. C source is ready to export.";
+    const grid = $("glyphGrid");
+    grid.innerHTML = "";
+    for (const g of result.compiled) {
+      const div=document.createElement("div");
+      div.className="glyph "+(g.error?"bad":"ok");
+      const ch=document.createElement("div"); ch.className="char";
+      ch.textContent=g.code===32?"␠":g.code===127?"°":String.fromCharCode(g.code);
+      const cd=document.createElement("div"); cd.className="code"; cd.textContent=g.code;
+      const ct=document.createElement("div"); ct.className="count"+(g.error?" bad":"");
+      ct.textContent=g.error?"ERROR":g.instructions.length+" pairs";
+      div.append(ch,cd,ct); grid.appendChild(div);
+    }
+    const list=$("reportList"); list.innerHTML="";
+    result.report.forEach(r=>{const li=document.createElement("li");li.className=r.type;li.textContent=r.text;list.appendChild(li);});
+    if (result.errors) {
+      result.compiled.filter(g=>g.error).forEach(g=>{const li=document.createElement("li");li.className="error";li.textContent=g.label+": "+g.error;list.appendChild(li);});
+    }
+    $("report").classList.toggle("hidden", !result.report.length && !result.errors);
+    const select=$("glyphSelect"); select.innerHTML="";
+    result.compiled.forEach((g,i)=>{const opt=document.createElement("option");opt.value=i;opt.textContent=g.label+(g.error?" — ERROR":"");select.appendChild(opt);});
+    $("exportButton").disabled = result.errors !== 0;
+    $("copyButton").disabled = result.errors !== 0;
+    refreshGlyph();
+    if (!result.errors) {
+      try { generatedC=makeC(result); } catch(e) { generatedC=""; $("summary").textContent=e.message; }
+    } else generatedC="";
+  }
+
+  function refreshGlyph() {
+    if (!fontData) return;
+    const g=fontData.compiled[Number($("glyphSelect").value)||0];
+    drawPreview(g);
+    $("glyphDetails").textContent = g.label + " — " +
+      (g.error ? g.error : g.instructions.length + " instruction pairs; " +
+       (g.source ? "SVG glyph found." : "empty glyph."));
+    if (g.error) { $("vertexPreview").textContent="// " + g.error; return; }
+    const rows=g.instructions.map(p=>p.type==="pen"?"{-1.0f, -1.0f}, // PEN UP":
+      "{"+fmt(p.x)+", "+fmt(p.y)+"},").join("\n");
+    $("vertexPreview").textContent=(rows||"// Empty glyph (space).")+"\n{-2.0f, -2.0f}, // END GLYPH";
+  }
+
+  function loadSvg(file) {
+    if (!file) return;
+    currentSvgName=file.name;
+    $("fileName").textContent=file.name;
+    const reader=new FileReader();
+    reader.onload=()=>{
+      try {
+        currentSvgText = String(reader.result);
+        const parsed=parseSvg(currentSvgText);
+        $("cellWidth").placeholder="Auto: "+parsed.inferredCellWidth;
+        $("ascent").placeholder="SVG: "+parsed.ascent;
+        $("descent").placeholder="SVG: "+parsed.descent;
+        const result=compile(parsed);
+        updateUI(result);
+        $("exportStatus").textContent="Source: "+currentSvgName;
+      } catch(e) {
+        fontData=null; generatedC="";
+        $("summary").className="status bad";
+        $("summary").textContent=e.message;
+        $("validCount").textContent="0 / 96"; $("errorCount").textContent="—";
+        $("maxCount").textContent="—"; $("exportButton").disabled=true; $("copyButton").disabled=true;
+        $("glyphGrid").innerHTML=""; $("report").classList.add("hidden");
+        $("exportStatus").textContent="";
+      }
+    };
+    reader.onerror=()=>{ $("summary").className="status bad"; $("summary").textContent="Could not read the selected file."; };
+    reader.readAsText(file);
+  }
+
+  function recompile() {
+    if (!currentSvgText) return;
+    try {
+      const parsed = parseSvg(currentSvgText);
+      $("cellWidth").placeholder = "Auto: " + parsed.inferredCellWidth;
+      $("ascent").placeholder = "SVG: " + parsed.ascent;
+      $("descent").placeholder = "SVG: " + parsed.descent;
+      updateUI(compile(parsed));
+    } catch (e) {
+      fontData = null; generatedC = "";
+      $("summary").className = "status bad";
+      $("summary").textContent = e.message;
+      $("exportButton").disabled = true; $("copyButton").disabled = true;
+    }
+  }
+
+  $("svgFile").addEventListener("change", e=>loadSvg(e.target.files[0]));
+  $("glyphSelect").addEventListener("change", refreshGlyph);
+  ["cellWidth","ascent","descent","symbolName"].forEach(id=>$(id).addEventListener("change", recompile));
+  const drop=$("dropZone");
+  ["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("drag");}));
+  ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("drag");}));
+  drop.addEventListener("drop",e=>{const f=e.dataTransfer.files[0];if(f)loadSvg(f);});
+
+  $("exportButton").addEventListener("click",()=>{
+    if (!fontData || fontData.errors || !generatedC) return;
+    try { generatedC=makeC(fontData); } catch(e) { $("exportStatus").textContent=e.message; return; }
+    const blob=new Blob([generatedC],{type:"text/x-c"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    const base=$("fileBase").value.trim().replace(/[^A-Za-z0-9_-]/g,"_")||"nicfw_vector_font";
+    a.href=url; a.download=base+".c"; a.click(); URL.revokeObjectURL(url);
+    $("exportStatus").textContent="Downloaded "+base+".c";
+  });
+  $("copyButton").addEventListener("click",async()=>{
+    if (!generatedC) return;
+    try { await navigator.clipboard.writeText(makeC(fontData)); $("exportStatus").textContent="C source copied to clipboard."; }
+    catch(e) { $("exportStatus").textContent="Clipboard access unavailable. Use Download C source instead."; }
+  });
+
+  // Initial glyph selector for the empty state.
+  names.forEach((g,i)=>{const o=document.createElement("option");o.value=i;o.textContent=labelFor(g.code);$("glyphSelect").appendChild(o);});
+})();
+</script>
+</body>
+</html>
