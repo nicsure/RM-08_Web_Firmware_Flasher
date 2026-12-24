@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nicFW Vector Font Converter Web App</title>
+<title>nicFW Vector Font Converter</title>
 <style>
   :root {
     color-scheme: dark;
@@ -100,7 +100,7 @@
       <div><label for="descent">Descent (SVG units)</label>
         <input id="descent" type="number" step="any" placeholder="From SVG"></div>
     </div>
-    <p class="small">The converter maps a common cell from X=0 to the cell width, and Y from ascent to descent. SVG font coordinates normally have positive Y upwards and a negative descent; output coordinates have positive Y downwards. Leave fields blank to use SVG font metrics where available.</p>
+    <p class="small">Auto width is the largest effective glyph advance in the SVG. Each glyph is centred by half the difference between the common width and its own advance. Original vertices are strictly checked against X=0 to glyph advance and Y=descent to ascent before normalisation. SVG font coordinates normally have positive Y upwards and a negative descent; output coordinates have positive Y downwards. Leave fields blank to use SVG font metrics where available.</p>
   </section>
 
   <section class="panel">
@@ -294,22 +294,18 @@
     }
     if (!unitsPerEm) unitsPerEm = 1000;
     if (ascent == null) ascent = unitsPerEm * 0.8;
-    if (descent == null) descent = unitsPerEm * 0.2;
+    if (descent == null) descent = -unitsPerEm * 0.2;
 
-    // Monospaced width: prefer font-level advance, otherwise most common glyph advance.
-    let advances = [];
-    for (const el of byCode.values()) {
-      const a = attrNumber(el, "horiz-adv-x");
-      if (a && a > 0) advances.push(a);
+    // First pass: resolve each glyph's effective advance, including inherited values.
+    const glyphAdvances = new Map();
+    const advances = [];
+    for (const el of glyphElements) {
+      const advance = attrNumber(el, "horiz-adv-x") ?? defaultAdvance;
+      glyphAdvances.set(el, advance);
+      if (Number.isFinite(advance) && advance >= 0) advances.push(advance);
     }
-    let inferredCellWidth = defaultAdvance && defaultAdvance > 0 ? defaultAdvance : null;
-    if (!inferredCellWidth && advances.length) {
-      const sorted = advances.slice().sort((a,b)=>a-b);
-      inferredCellWidth = sorted[Math.floor(sorted.length/2)];
-    }
-    if (!inferredCellWidth) inferredCellWidth = unitsPerEm * 0.6;
-
-    return {byCode, unitsPerEm, ascent, descent, inferredCellWidth, fontFound:!!font};
+    const inferredCellWidth = Math.max(0, ...advances) || unitsPerEm * 0.6;
+    return {byCode, glyphAdvances, unitsPerEm, ascent, descent, inferredCellWidth, fontFound:!!font};
   }
 
   function labelFor(code) {
@@ -347,24 +343,33 @@
         const d = el.getAttribute("d") || "";
         try {
           instructions = parsePath(d, label);
+          const advance = parsed.glyphAdvances.get(el);
+          if (!Number.isFinite(advance) || advance < 0) err("Missing or invalid glyph advance.");
+          if (advance > cellWidth) err(`Glyph advance ${advance} exceeds common cell width ${cellWidth}.`);
+          const xOffset = (cellWidth - advance) / 2;
           const scaled = [];
+          const violations = [];
+          let vertex = 0;
           for (const item of instructions) {
             if (item.type === "pen") {
               if (scaled.length && scaled[scaled.length-1].type !== "pen") scaled.push({type:"pen"});
             } else {
               // SVG font coordinates: baseline is y=0 and positive Y points upward.
-              const nx = item.x / cellWidth;
+              vertex++;
+              const nx = (item.x + xOffset) / cellWidth;
               const ny = (ascent - item.y) / verticalSpan;
               if (!Number.isFinite(nx) || !Number.isFinite(ny)) err("Non-finite normalised coordinate.");
-              if (nx < 0 || nx > 1 || ny < 0 || ny > 1) {
-                err("Coordinates fall outside the common 0..1 cell. Check cell width/ascent/descent.");
-              }
+              const bounds = [];
+              if (item.x < 0 || item.x > advance) bounds.push(`X outside [0, ${advance}]`);
+              if (item.y < descent || item.y > ascent) bounds.push(`Y outside [${descent}, ${ascent}]`);
+              if (bounds.length) violations.push(`Vertex ${vertex} (${item.x}, ${item.y}): ${bounds.join("; ")}`);
               scaled.push({type:"point", x:nx, y:ny});
             }
           }
           while (scaled.length && scaled[scaled.length-1].type === "pen") scaled.pop();
           instructions = scaled;
-          if (instructions.length > 31) glyphError = "Uses " + instructions.length + " instruction pairs; maximum is 31 before the end marker.";
+          if (instructions.length > 31) violations.push("Uses " + instructions.length + " instruction pairs; maximum is 31 before the end marker.");
+          if (violations.length) glyphError = violations.join(" | ");
         } catch (e) {
           glyphError = e.message;
         }
