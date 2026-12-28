@@ -10,7 +10,7 @@ color SKY   = #40A0FF;
 // The user changes these in the Layout menu
 setting large_names { label: "Large names";         type: switch; default: on; }
 setting meter       { label: "Signal meter";        type: choice; values: bar, number, none; default: bar; }
-setting low_battery { label: "Low battery warning"; type: number; min: 6.0; max: 8.0; step: 0.1; default: 7.0; }
+setting low_voltage { label: "Low voltage alert";   type: number; min: 9.0; max: 13.0; step: 0.1; default: 11.8; }
 setting main_col    { label: "Main colour";         type: color;  default: AMBER; }
 
 // Colours by the state of a VFO
@@ -41,8 +41,8 @@ view status {
     text { x: 6;  y: 2; font: small; value: active.modulation + " " + active.bandwidth; }
   }
   text { x: 160; y: 2; font: small; align: center; value: time; }
-  text { x: 314; y: 2; font: small; align: right; value: battery + "V"; decimals: 1;
-         color: active.state == transmit ? WHITE : battery < setting.low_battery ? RED : AMBER; }
+  text { x: 314; y: 2; font: small; align: right; value: voltage + "V"; decimals: 1;
+         color: active.state == transmit ? WHITE : voltage < setting.low_voltage ? RED : AMBER; }
 }
 
 view signal(vfo) {
@@ -131,7 +131,7 @@ color AMBER = #FFB000;
 color SKY   = #40A0FF;
 
 // The user changes these in the Layout menu
-setting low_battery { label: "Low battery warning"; type: number; min: 6.0; max: 8.0; step: 0.1; default: 7.0; }
+setting low_voltage { label: "Low voltage alert";   type: number; min: 9.0; max: 13.0; step: 0.1; default: 11.8; }
 setting main_col    { label: "Main colour";         type: color;  default: AMBER; }
 
 // Colours by the state of a VFO
@@ -158,8 +158,8 @@ view status {
     text { x: 6;  y: 2; font: small; value: active.modulation + " " + active.bandwidth; }
   }
   text { x: 160; y: 2; font: small; align: center; value: time; }
-  text { x: 314; y: 2; font: small; align: right; value: battery + "V"; decimals: 1;
-         color: active.state == transmit ? WHITE : battery < setting.low_battery ? RED : AMBER; }
+  text { x: 314; y: 2; font: small; align: right; value: voltage + "V"; decimals: 1;
+         color: active.state == transmit ? WHITE : voltage < setting.low_voltage ? RED : AMBER; }
 }
 
 view half(vfo) {

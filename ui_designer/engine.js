@@ -5,7 +5,7 @@ const UI = (() => {
 'use strict';
 
 /* ------------------------------------------------------------------ names known to the firmware */
-const GLOBALS = ['time', 'battery', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.step'];
+const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.step'];
 const FIELDS = ['state', 'letter', 'channel_name', 'rx_frequency', 'rx_tone', 'modulation', 'bandwidth', 'smeter',
   'channel_number', 'tx_power', 'mode', 'tx_frequency', 'tx_tone', 'busy_lock', 'reversed', 'scramble', 'pttid', 'pttid_type'];
 const ROLES = ['', 'a', 'b', 'c', 'active', 'inactive1', 'inactive2'];
@@ -18,7 +18,8 @@ const ENUMS = { state: STATES, mode: ['frequency', 'channel'], modulation: ['FM'
 const LABELS = { state: ['', 'Squelch closed', 'Squelch open', 'Scanning', 'Scan monitor', 'Transmit'], mode: ['Frequency', 'Channel'],
   modulation: ['FM', 'AM', 'USB'], bandwidth: ['Wide', 'Narrow'], pttid: ['None', 'BOT', 'EOT', 'Both'], pttid_type: ['DTMF', 'MDC1200'],
   busy_lock: ['Off', 'On'], reversed: ['Off', 'On'], scramble: ['Off', 'On'] };
-const TENTHS = ['battery'];
+const TENTHS = ['voltage'];
+const OLD = { battery: 'voltage' };                     // names that changed: layouts written with the old one still work
 const OPS = ['==', '!=', '<', '>', '<=', '>='];
 const BUILTIN = [['BLACK', 0, 0, 0], ['WHITE', 255, 255, 255], ['RED', 255, 0, 0], ['GREEN', 0, 255, 0], ['BLUE', 0, 0, 255], ['YELLOW', 255, 255, 0],
   ['ORANGE', 255, 128, 0], ['PURPLE', 192, 96, 255], ['GRAY', 150, 150, 150], ['CYAN', 0, 255, 255]];
@@ -200,6 +201,7 @@ function compile(src) {
     return x && ROLES.includes(x) ? x : fail(n, `no such VFO "${x}"`);
   };
   const vid = (x, vfo, n) => {
+    x = OLD[x] || x;
     if (GLOBALS.includes(x)) return GLOBALS.indexOf(x);
     const dot = x.lastIndexOf('.'), r = dot < 0 ? '' : x.slice(0, dot), f = x.slice(dot + 1);
     if (r === 'setting') return settings.has(f) ? 7 << 5 | names.indexOf(f) : fail(n, `no such setting "${f}"`);
@@ -208,6 +210,7 @@ function compile(src) {
   };
   /* the right side of a comparison -> [number, 8 if it is itself a value] */
   const rhs = (x, name, vfo, n) => {
+    name = OLD[name] || name;
     const f = name.split('.').pop();
     let E = name.startsWith('setting.') ? undefined : ENUMS[f], scale = TENTHS.includes(f) ? 10 : 1;
     if (name.startsWith('setting.')) { vid(name, null, n); const S = settings.get(f); E = S.choices; scale = S.scale || 1; }
@@ -451,7 +454,7 @@ const width = (t, st) => { use(st); put(t); return C.width(); };
 const drawText = (x, y, t, st) => { use(st); put(t); C.draw(x, y); };
 
 /* ------------------------------------------------------------------ bytes to screen */
-/* R, the state of the radio: { time, battery, tx_time, 'radio.squelch', 'radio.step', enabled: 'abc', active: 'a',
+/* R, the state of the radio: { time, voltage (in 0.1 V), tx_time, 'radio.squelch', 'radio.step', enabled: 'abc', active: 'a',
    vfos: { a: { a value for each field } ... }, set: [the value of each layout setting] } */
 function who(R, r) {
   const on = [...'abc'].filter(v => R.enabled.includes(v));

@@ -7,7 +7,7 @@ const KEY = 'nicfw-designer', VFOS = ['a', 'b', 'c'];
 /* ------------------------------------------------------------------ the pretend radio */
 const vfo = (name, hz, tone, state, smeter, mode, number) => ({ channel_name: name, rx_frequency: hz, tx_frequency: hz, rx_tone: tone, tx_tone: tone, state, smeter, mode,
   channel_number: number, modulation: 0, bandwidth: 0, tx_power: 50, busy_lock: 0, reversed: 0, scramble: 0, pttid: 0, pttid_type: 0 });
-const freshRadio = () => ({ time: '21:47', battery: 78, tx_time: 12, 'radio.squelch': 1, 'radio.step': 12500, enabled: 'abc', active: 'a',
+const freshRadio = () => ({ time: '21:47', voltage: 138, tx_time: 12, 'radio.squelch': 1, 'radio.step': 12500, enabled: 'abc', active: 'a',
   vfos: { a: vfo('Calling', 145500000, 885, 2, 7, 1, 1), b: vfo('Repeater', 433125000, 0x8000 + 0o23, 1, 0, 0, 2), c: vfo('PMR 1', 446006250, 0, 1, 0, 1, 3) } });
 
 let store = { v: 1, layouts: { 'My main radio': SAMPLES['Main radio'] }, current: 'My main radio', radio: freshRadio(), sets: {} };
@@ -15,11 +15,15 @@ let editing = 'a', built = null, screen = null, index = 0, saved = true, startTi
 const now = () => performance.now() - startTime;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); saved = true; } catch { saved = false; } };
 
+/* Earlier samples that were stored and never edited are replaced by the present ones. By a number made from their text */
+const EARLIER = { '-1304418498': 'Main radio', '-1039812274': 'Three fixed VFOs' };
+const mark = s => { let n = 0; for (const c of s) n = (n * 31 + c.charCodeAt(0)) | 0; return n; };
+
 /* What was stored, checked field by field so that an old or damaged copy still loads */
 function adopt(d) {
   if (!d || typeof d !== 'object') return;
   const own = d.layouts && Object.entries(d.layouts).filter(([, s]) => typeof s === 'string');
-  if (own && own.length) { store.layouts = Object.fromEntries(own); store.current = d.current in store.layouts ? d.current : own[0][0]; }
+  if (own && own.length) { store.layouts = Object.fromEntries(own.map(([k, t]) => [k, SAMPLES[EARLIER[mark(t)]] || t])); store.current = d.current in store.layouts ? d.current : own[0][0]; }
   if (d.sets && typeof d.sets === 'object') store.sets = d.sets;
   const R = store.radio, Q = d.radio || {};
   for (const k in R) if (k !== 'vfos' && typeof Q[k] === typeof R[k]) R[k] = Q[k];
@@ -243,7 +247,7 @@ const STEPS = [2500, 5000, 6250, 8330, 10000, 12500, 25000, 50000, 100000];
 function globals() {
   const R = store.radio;
   $('globals').innerHTML = field('g-time', 'Time', `<input id="g-time" type="text" maxlength="20" value="${esc(R.time)}" autocomplete="off">`)
-    + field('g-battery', `Battery, <output id="o-battery">${(R.battery / 10).toFixed(1)}</output> V`, `<input id="g-battery" type="range" min="50" max="90" value="${R.battery}">`)
+    + field('g-voltage', `Supply voltage, <output id="o-voltage">${(R.voltage / 10).toFixed(1)}</output> V`, `<input id="g-voltage" type="range" min="80" max="160" value="${R.voltage}">`)
     + field('g-tx_time', 'Transmit time, seconds', `<input id="g-tx_time" type="number" min="0" max="999" value="${R.tx_time}">`)
     + field('g-squelch', 'Squelch level', `<input id="g-squelch" type="number" min="1" max="9" value="${R['radio.squelch']}">`)
     + field('g-step', 'Tuning step', `<select id="g-step">${STEPS.map(s => `<option value="${s}"${s === R['radio.step'] ? ' selected' : ''}>${s / 1000} kHz</option>`).join('')}</select>`);
@@ -253,7 +257,7 @@ $('globals').addEventListener('input', e => {
   e.target.setAttribute('aria-invalid', Number.isNaN(v));
   if (Number.isNaN(v)) return;
   R[k === 'squelch' || k === 'step' ? 'radio.' + k : k] = v;
-  if (k === 'battery') $('o-battery').textContent = (v / 10).toFixed(1);
+  if (k === 'voltage') $('o-voltage').textContent = (v / 10).toFixed(1);
   changed();
 });
 
