@@ -2,7 +2,7 @@
 
 27 Dec 2026 · @Marcus
 
-Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with four user settings come to 2,068 bytes.
+Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with four user settings come to 2,066 bytes.
 
 This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.
 
@@ -21,7 +21,7 @@ text {
 ```
 
 - Blocks use braces, and every value is a named property ending in a semicolon. Properties can be in any order, and `x` and `y` are 0 if left out.
-- The elements so far are circle, `text`, `box` and `bar`.
+- The elements so far are `text`, `row`, `box`, `circle` and `bar`.
 - `value` can join pieces with `+`, such as `"Ch " + vfo.channel_number`. `decimals` sets the decimal places.
 - A `font` names a height, width and weight. An element can instead set `font_height`, `font_width` and `font_weight` itself.
 - `//` and `/* */` are comments.
@@ -77,7 +77,7 @@ Every live value is one of two types, and its name shows which.
 | Type | How it is written | Examples |
 | --- | --- | --- |
 | VFO | the VFO’s name in front | `a.rx_frequency`, `active.smeter` |
-| Global | no VFO in front | `battery`, `time` |
+| Global | no VFO in front | `voltage`, `time` |
 
 The stored channel properties use the same names in layouts: `channel_number` (1 to 999), `channel_name`, `rx_frequency`, `tx_frequency`, `rx_tone`, `tx_tone`, `modulation`, `bandwidth`, `busy_lock`, `tx_power`, `reversed`, `scramble`, `pttid` and `pttid_type`. Groups will be added once they are defined.
 
@@ -201,8 +201,8 @@ A layout can define its own settings. The radio lists them in a Layout menu, so 
 ```
 setting large_names { label: "Large names"; type: switch; default: on; }
 setting meter       { label: "Signal meter"; type: choice; values: bar, number, none; default: bar; }
-setting low_battery { label: "Low battery warning"; type: number;
-                      min: 6.0; max: 8.0; step: 0.1; default: 7.0; }
+setting low_voltage { label: "Low voltage alert"; type: number;
+                      min: 9.0; max: 13.0; step: 0.1; default: 11.8; }
 setting main_col    { label: "Main colour"; type: color; default: AMBER; }
 ```
 
@@ -216,7 +216,7 @@ text { value: vfo.letter; color: setting.main_col; }
 
 Below, the same screen with its default settings, a mock-up of the Layout menu, and the screen after those changes. The menu was built from the compiled data.
 
-![The focus screen with a large channel name and signal bar, the Layout menu with four settings, and the screen with a large frequency, no bar and a blue VFO letter](images/image-cdfe190977091426.png)
+![The focus screen with a large channel name and signal bar, the Layout menu with four settings including the low voltage alert, and the screen with a large frequency, no bar and a blue VFO letter](images/image-cdfe190977091426.png)
 
 - **Four types:** on/off, a choice from a list, a number with limits, and a colour. Each has a name and a default.
 - **Saved separately from the layout.** Each choice is stored under its setting’s name, so updating a layout doesn’t lose it. This takes about 4 bytes a setting.
@@ -244,8 +244,10 @@ text { color: rxfreq_col(vfo); value: vfo.rx_frequency; }
 For a simple test, a colour can also be chosen on the spot:
 
 ```
-color: battery < setting.low_battery ? RED : AMBER;
+color: voltage < setting.low_voltage ? RED : AMBER;
 ```
+
+`voltage` is the supply voltage, normally 13.8 V. The sample layouts turn it red below 11.8 V. A healthy vehicle battery sits at about 12 to 12.8 V with the engine off, so parking doesn’t set off the alert.
 
 - **States don’t conflict.** The firmware gives each VFO one state at a time, so squelch open and closed don’t apply while it is scanning. If two ever match, the first in the list is used.
 - **Default covers any state not listed.** In the sample, a VFO that isn’t in use has no state, so it shows grey.
@@ -292,7 +294,7 @@ Mistakes are reported with the line number, for example:
 
 ## Size and speed
 
-The two sample screens are 5,042 bytes of text and 2,068 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,354 bytes. Ten screens that detailed would need about 14 KB, or four 4 KB flash sectors.
+The two sample screens are 5,044 bytes of text and 2,066 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,354 bytes. Ten screens that detailed would need about 14 KB, or four 4 KB flash sectors.
 
 The storage map sets aside room in the external SPI flash for 8 layouts of 16 KB each, plus a separate 8 KB block for each layout’s saved settings. The code to load and save them isn’t written yet.
 
@@ -301,7 +303,7 @@ Redraw times below are estimates from pixel counts, not measured on the radio.
 | Change on the focus screen | Items redrawn | Estimated time (ms) |
 | --- | --- | --- |
 | Nothing changed | 0 | 0 |
-| Battery reading | 1 | 0.4 |
+| Supply voltage reading | 1 | 0.4 |
 | Tuning one 12.5 kHz step, large frequency | 1 | 5 |
 | Scanning starts, name changes colour | 1 | 6 |
 | Squelch opens or closes | 3 | 7 |
