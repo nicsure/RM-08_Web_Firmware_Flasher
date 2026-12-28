@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>nicFW layout designer</title>
+<meta name="claude:search" content="A designer for radio screen layouts: write the layout in a small C-like language on one side and see the 320 by 240 display drawn live on the other. Buttons and fields change the VFO modes, states, frequencies, names and battery. A code editor with a live device preview and simulator, on a stone and white workbench with a brick accent.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="lib/codemirror.css">
+<link rel="stylesheet" href="lib/show-hint.css">
+<link rel="stylesheet" href="lib/dialog.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>nicFW layout designer</h1>
+  <div class="files">
+    <label for="layout" class="off">Layout</label>
+    <select id="layout"></select>
+    <button id="new" aria-expanded="false" aria-controls="newbox">New</button>
+    <button id="rename" aria-expanded="false" aria-controls="renamebox">Rename</button>
+    <button id="open">Open file</button><input id="file" type="file" accept=".ui,.txt,text/plain" hidden>
+    <button id="download" hidden>Download</button>
+    <button id="copy">Copy</button>
+    <button id="delete">Delete</button>
+  </div>
+  <form id="newbox" hidden>
+    <label>Name <input id="newname" maxlength="40" required autocomplete="off"></label>
+    <label>Start from <select id="template"></select></label>
+    <button class="go">Create</button><button type="button" data-close>Cancel</button>
+  </form>
+  <form id="renamebox" hidden>
+    <label>New name <input id="rename-to" maxlength="40" required autocomplete="off"></label>
+    <button class="go">Rename</button><button type="button" data-close>Cancel</button>
+  </form>
+  <p id="toast" role="status" hidden></p>
+</header>
+
+<main data-tab="code">
+  <section id="view" aria-label="Preview">
+    <div class="bezel"><div class="lcd">
+      <canvas id="lcd" width="320" height="240" role="img" aria-label="The radio's display"></canvas>
+      <svg id="marks" viewBox="0 0 320 240" aria-hidden="true"></svg>
+      <p id="stale" hidden>Last version without mistakes</p>
+    </div></div>
+    <div class="under"><span id="cost"></span><span id="at">Click an element to find its code</span></div>
+    <div id="screens" class="seg" role="group" aria-label="Screen" hidden></div>
+  </section>
+
+  <nav class="seg tabs" aria-label="Panels">
+    <button data-show="code" aria-pressed="true">Layout</button><button data-show="radio" aria-pressed="false">Radio</button><button data-show="help" aria-pressed="false">Reference</button>
+  </nav>
+
+  <section id="code" aria-label="Layout code">
+    <textarea id="src" aria-label="Layout code" spellcheck="false"></textarea>
+    <div id="message" role="status"></div>
+    <ul id="warnings"></ul>
+  </section>
+
+  <section id="radio" aria-label="Radio state">
+    <div class="group">
+      <h2 class="off">VFOs</h2>
+      <div id="vfos"></div>
+      <div id="fields"></div>
+    </div>
+    <div class="group"><h2>Radio</h2><div id="globals" class="grid"></div></div>
+    <div class="group" id="menubox"><h2>Layout menu</h2><p id="nomenu">This layout has no settings of its own.</p><div id="menu" class="grid"></div><button id="defaults">Use the defaults</button></div>
+    <div class="group"><button id="reset">Put all radio values back</button></div>
+  </section>
+
+  <section id="help" aria-label="Reference"></section>
+</main>
+
+<script src="lib/codemirror.js"></script>
+<script src="lib/simple.js"></script>
+<script src="lib/show-hint.js"></script>
+<script src="lib/matchbrackets.js"></script>
+<script src="lib/closebrackets.js"></script>
+<script src="lib/comment.js"></script>
+<script src="lib/dialog.js"></script>
+<script src="lib/searchcursor.js"></script>
+<script src="lib/search.js"></script>
+<script src="lib/active-line.js"></script>
+<script src="drawing.js"></script>
+<script src="engine.js"></script>
+<script src="samples.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
