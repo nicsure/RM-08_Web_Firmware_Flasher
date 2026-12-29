@@ -2,7 +2,7 @@
 
 27 Dec 2026 · @Marcus
 
-Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with four user settings come to 2,066 bytes.
+Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.
 
 This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.
 
@@ -21,7 +21,7 @@ text {
 ```
 
 - Blocks use braces, and every value is a named property ending in a semicolon. Properties can be in any order, and `x` and `y` are 0 if left out.
-- The elements so far are `text`, `row`, `box`, `circle` and `bar`.
+- The elements so far are `text`, `icon`, `row`, `box`, `circle`, `bar` and `meter`.
 - `value` can join pieces with `+`, such as `"Ch " + vfo.channel_number`. `decimals` sets the decimal places.
 - A `font` names a height, width and weight. An element can instead set `font_height`, `font_width` and `font_weight` itself.
 - `//` and `/* */` are comments.
@@ -49,6 +49,51 @@ The prototype drew this screen while receiving and on transmit. The TX badge is 
 ![Boxes and circles, filled, outlined and both, with a round lamp and a rounded panel that turn from green to red on transmit](images/image-de9e727ab7132436.png)
 
 Elements are drawn in the order they are written, so text placed after a filled shape sits on top of it. If the shape changes colour, whatever lies on it is redrawn too. Text must fit inside the shape, and a round shape must sit on a single background colour, because its smooth edges blend into it.
+
+## Icons
+
+An icon takes the same position, font and colour properties as text, and sits on the same line as text of the same font. Its value is either the name of an icon or a VFO field.
+
+```
+icon { x: 6;  y: 40; font: name; color: RED; value: no_transmit; }   // always this icon
+icon { x: 30; y: 40; font: name; value: vfo.mode; }                  // follows the VFO's mode
+
+row {
+  x: 6; y: 2;
+  text { font: small; value: active.bandwidth + " "; }
+  icon { font: small; value: active.tx_power; }
+}
+```
+
+| VFO field | Icon shown |
+| --- | --- |
+| `mode` | `frequency_mode`, `channel_mode` or `group_mode` |
+| `tx_power` | `power_0` to `power_6` |
+| `state` | `receive` when the squelch is open, `scan` for both scanning states, `transmit`, otherwise nothing |
+| `rx_tone`, `tx_tone`, `heard_tone` | `ctcss`, `dcs`, or nothing without a tone |
+| `busy_lock`, `reversed`, `scramble` | The icon of that name when on, nothing when off |
+
+![The Icons sample: the top row follows the active VFO, and below it is every icon, with power levels 0 to 6 in the last blue row](images/image-e025fc1969e6cbc6.png)
+
+- All icons of a font are equally wide, so one can replace another without moving anything. An icon showing nothing keeps its place.
+- `no_transmit` is another name for `power_0`.
+- The radio stores icons by number. New icons are added at the end, so existing layouts keep working.
+
+## Transmit power levels
+
+`tx_power` is one of seven levels. In a text it shows the words in the last column.
+
+| Level | In a condition | As text |
+| --- | --- | --- |
+| 0, transmit not permitted | `no_transmit` | No transmit |
+| 1, zero power, for testing | `zero` | Zero |
+| 2 | `very_low` | Very low |
+| 3 | `low` | Low |
+| 4 | `medium` | Medium |
+| 5 | `high` | High |
+| 6 | `very_high` | Very high |
+
+The levels are in order, so `if (vfo.tx_power >= high)` covers the top two.
 
 ## Text width and scrolling
 
@@ -79,7 +124,7 @@ Every live value is one of two types, and its name shows which.
 | VFO | the VFO’s name in front | `a.rx_frequency`, `active.smeter` |
 | Global | no VFO in front | `voltage`, `time` |
 
-The stored channel properties use the same names in layouts: `channel_number` (1 to 999), `channel_name`, `rx_frequency`, `tx_frequency`, `rx_tone`, `tx_tone`, `modulation`, `bandwidth`, `busy_lock`, `tx_power`, `reversed`, `scramble`, `pttid` and `pttid_type`. Groups will be added once they are defined.
+The stored channel properties use the same names in layouts: `channel_number` (1 to 999), `channel_name`, `rx_frequency`, `tx_frequency`, `rx_tone`, `tx_tone`, `modulation`, `bandwidth`, `busy_lock`, `tx_power`, `reversed`, `scramble`, `pttid` and `pttid_type`. A VFO also has its group’s number and name, described under Group mode below.
 
 ## Frequencies, whole or in parts
 
@@ -143,14 +188,15 @@ screen focus {
 
 ## Choosing what to show with if
 
-An `if` picks between different elements depending on state. Here a VFO on a channel shows the channel name large, and a VFO in frequency mode shows the frequency large:
+An `if` picks between different elements depending on state. Here a VFO in channel or group mode shows the channel name large, and a VFO in frequency mode shows the frequency large:
 
 ```
 view large(vfo) {
-  if (vfo.mode == channel) {
+  if (vfo.mode != frequency) {
     text { x: 6; y: 27; width: 308; font: title; align: center; color: rxfreq_col(vfo);
            value: vfo.channel_name; scroll: on; }
-    text { x: 160; y: 80; font: line; align: center; value: vfo.rx_frequency; }
+    text { x: 160; y: 80; font: line; align: center;
+           value: "Ch " + vfo.channel_number + "   " + vfo.rx_frequency; }
   } else {
     row {
       x: 4; y: 35; width: 312; align: center; narrow: on;
@@ -185,14 +231,36 @@ These fields are compared with words:
 
 | Field | Words |
 | --- | --- |
-| `mode` | `frequency`, `channel` |
+| `mode` | `frequency`, `channel`, `group` |
 | `state` | `none`, `squelch_closed`, `squelch_open`, `scanning`, `scan_monitor`, `transmit` |
 | `modulation` | `FM`, `AM`, `USB` |
 | `bandwidth` | `wide`, `narrow` |
-| `rx_tone`, `tx_tone` | `none` |
+| `rx_tone`, `tx_tone`, `heard_tone` | `none` |
 | `busy_lock`, `reversed`, `scramble` | `on`, `off`, or the name alone: `if (vfo.reversed)` |
 | `pttid` | `none`, `bot`, `eot`, `both` |
 | `pttid_type` | `DTMF`, `MDC1200` |
+
+## Group mode
+
+A VFO can be in frequency, channel or group mode. In group mode it works only with the channels that belong to its selected group.
+
+```
+icon { x: 30; y: 2; font: label; color: SKY; value: vfo.mode; }
+if (vfo.mode == group) {
+  text { x: 54; y: 2; width: 180; font: label; color: SKY; value: vfo.group_name; scroll: on; }
+}
+```
+
+| Value | What it holds |
+| --- | --- |
+| `vfo.group_name` | The group’s name, up to 64 characters |
+| `vfo.group_number` | The group’s number |
+| `vfo.channel_name`, `vfo.channel_number` | The channel selected in that group |
+
+![A in group mode with the group icon and name on the top line, the channel name large and the channel number beside the frequency, with two VFOs on and with one](images/image-07e48d891569ca8f.png)
+
+- `vfo.mode != frequency` covers channel and group mode together. An `if` that tests only for `channel` treats group mode like frequency mode.
+- Outside group mode, the group values hold the last group that VFO used.
 
 ## User settings and the Layout menu
 
@@ -209,19 +277,92 @@ setting main_col    { label: "Main colour"; type: color; default: AMBER; }
 The rest of the layout uses them with `setting.` in front:
 
 ```
-if (vfo.mode == channel && setting.large_names) { ... }
+if (vfo.mode != frequency && setting.large_names) { ... }
 if (setting.meter == bar) { ... }
 text { value: vfo.letter; color: setting.main_col; }
 ```
 
-Below, the same screen with its default settings, a mock-up of the Layout menu, and the screen after those changes. The menu was built from the compiled data.
+Below, the same screen with its default settings, a mock-up of the Layout menu after some changes, and the screen after those changes. The menu was built from the compiled data. Its last six lines are the signal meter settings described in the next section.
 
-![The focus screen with a large channel name and signal bar, the Layout menu with four settings including the low voltage alert, and the screen with a large frequency, no bar and a blue VFO letter](images/image-cdfe190977091426.png)
+![The focus screen with a large channel name and a solid signal meter, the Layout menu with the layout’s four settings and the six meter settings, and the screen with a large frequency, a segmented meter and a blue VFO letter](images/image-cdfe190977091426.png)
 
 - **Four types:** on/off, a choice from a list, a number with limits, and a colour. Each has a name and a default.
 - **Saved separately from the layout.** Each choice is stored under its setting’s name, so updating a layout doesn’t lose it. This takes about 4 bytes a setting.
 - **Changes show at once.** A setting counts as a value, so only the items that use it are redrawn.
 - **Radio settings are read-only.** A layout can show or test them, for example `radio.squelch`, but can’t change them. A shared layout can’t alter how a radio behaves.
+
+## Signal meter and the settings in every layout
+
+A `meter` is a bar made of segments, coloured as a gradient from its left edge to its right edge.
+
+```
+meter { x: 6; y: 6; width: 240; height: 14; value: vfo.signal_level; min: 0; max: 94; }
+```
+
+Its look comes from six settings that exist in every layout, so a layout doesn’t have to define them:
+
+| Setting | What it sets | Default |
+| --- | --- | --- |
+| `segment_width` | Width of a segment, 1 to 40 pixels | 3 |
+| `segment_gap` | Gap between segments, 0 to 20 pixels. 0 gives a solid bar | 0 |
+| `meter_unlit` | Colour of the unlit part | Dark grey, `#20242C` |
+| `meter_left` | Colour at the left edge | Green, `#00FF00` |
+| `meter_middle` | Colour in the middle | Yellow, `#FFFF00` |
+| `meter_right` | Colour at the right edge | Red, `#FF0000` |
+
+A layout that wants another look sets its own defaults. Any it leaves out keep the ones above:
+
+```
+setting segment_width { default: 4; }
+setting segment_gap   { default: 2; }
+setting meter_left    { default: #0060FF; }
+```
+
+The prototype drew these four meters. The second and fourth are at S9 +20 dB, and the others at S9 +40 dB, which is full scale.
+
+![Four signal meters: solid with the default settings, 4-pixel segments with a 2-pixel gap, 10-pixel segments with a 3-pixel gap, and one with its own colours from blue through cyan to white](images/image-92e7d4d2533105ec.png)
+
+- **In the Layout menu.** A layout with a meter lists the six settings after its own, so the user can change them too. A layout that doesn’t use them doesn’t list or store them.
+- **One colour for each segment.** The gradient belongs to the meter’s full width, so a segment keeps its colour whatever the signal is.
+- **Only what changes is drawn.** A new signal level redraws just the segments between the old level and the new one.
+- **Three signal values.** `signal_level` is for meters, `smeter` is for text such as `"S" + vfo.smeter`, and `dbm` is the strength in dBm. They are described under Signal strength below.
+- **Using the values elsewhere.** They work like any setting, for example `color: setting.meter_left;`.
+- `bar` is still there for a plain bar in one colour.
+
+## Signal strength
+
+A VFO’s signal strength comes as three values, all from the same reading:
+
+| Value | What it holds | At S9, 30 MHz and above | At S9, below 30 MHz |
+| --- | --- | --- | --- |
+| `vfo.dbm` | Strength in whole dBm, a negative number | -93 | -73 |
+| `vfo.signal_level` | dB above S0 | 54 | 54 |
+| `vfo.smeter` | Whole S units, 0 to 9 | 9 | 9 |
+
+```
+text { x: 314; y: 60; align: right; font: small; value: vfo.dbm + " dBm";
+       color: vfo.dbm < -110 ? GRAY : WHITE; }
+```
+
+- **S0** is -147 dBm from 30 MHz up and -127 dBm below it. Each S unit is 6 dB.
+- **Use `signal_level` for meters.** It reads the same for the same S unit on every band, and `dbm` doesn’t.
+- **Negative numbers** work in conditions and in number settings, so a layout can offer a setting such as “Weak signal below -110 dBm”.
+- **In the radio,** the firmware will correct its signal reading for each band before working out these values.
+
+## Tone Monitor
+
+`vfo.heard_tone` is the CTCSS or DCS tone the Tone Monitor detects on the incoming signal. It is empty as text, and `none` in a condition, when no tone is heard or the Tone Monitor is off.
+
+```
+if (vfo.heard_tone != none) {
+  text { x: 314; font: label; align: right; color: SKY; value: vfo.heard_tone; }
+} else {
+  text { x: 314; font: label; align: right; color: GRAY; value: vfo.rx_tone; }
+}
+```
+
+- **In the main radio sample,** a tone being heard shows in blue at the top right of the VFO, in place of the VFO’s own receive tone in grey.
+- **Written like the other tones:** `88.5` for CTCSS, `D023` for DCS and `D023I` for inverted DCS.
 
 ## Colours that follow radio state
 
@@ -294,7 +435,7 @@ Mistakes are reported with the line number, for example:
 
 ## Size and speed
 
-The two sample screens are 5,044 bytes of text and 2,066 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,354 bytes. Ten screens that detailed would need about 14 KB, or four 4 KB flash sectors.
+The two sample screens are 5,968 bytes of text and 2,737 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,646 bytes. Ten screens that detailed would need about 16 KB, or four 4 KB flash sectors.
 
 The storage map sets aside room in the external SPI flash for 8 layouts of 16 KB each, plus a separate 8 KB block for each layout’s saved settings. The code to load and save them isn’t written yet.
 
@@ -307,10 +448,10 @@ Redraw times below are estimates from pixel counts, not measured on the radio.
 | Tuning one 12.5 kHz step, large frequency | 1 | 5 |
 | Scanning starts, name changes colour | 1 | 6 |
 | Squelch opens or closes | 3 | 7 |
-| Active VFO changes from A to B | 5 | 28 |
-| Frequency mode to channel, one VFO on | 2 | 36 |
-| Three VFOs to two | 8 | 37 |
-| Draw the whole screen | 14 | 61 |
+| Active VFO changes from A to B | 6 | 29 |
+| Frequency mode to channel, one VFO on | 3 | 36 |
+| Three VFOs to two | 10 | 38 |
+| Draw the whole screen | 18 | 63 |
 
 The squelch check already runs while text is drawn. Large filled areas would need splitting so that it runs there too.
 
@@ -324,5 +465,5 @@ Rules that keep this simple:
 
 - Which modes need their own screen?
 - Should menus use the same language, or only take their colours and fonts from it?
-- Which other items are needed: icons, spectrum, lists?
+- Which other items are needed: spectrum, lists?
 - Should a number setting also be able to change sizes and positions, such as the height of the frequency?
