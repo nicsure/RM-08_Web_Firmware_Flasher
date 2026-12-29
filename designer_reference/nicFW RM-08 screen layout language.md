@@ -222,7 +222,7 @@ if (vfo_count == 1) {
 
 The prototype drew the pictures below, with made-up values. A and C are on channels and B is in frequency mode. The views are A active, B active, C turned off, and only B on.
 
-![The focus screen: channel name large when A is active, frequency large when B is active, then two VFOs and one VFO filling the space](images/image-0c043609bb718390.png)
+![The focus screen: channel name large when A is active, frequency large when B is active, then two VFOs and one VFO filling the space](images/image-914c3c1cc92a70b3.png)
 
 - Conditions can use `&&`, `||`, `!` and brackets, for example `vfo.mode == channel && vfo.state != scanning`.
 - An `if` can go inside another `if`.
@@ -257,7 +257,7 @@ if (vfo.mode == group) {
 | `vfo.group_number` | The group’s number |
 | `vfo.channel_name`, `vfo.channel_number` | The channel selected in that group |
 
-![A in group mode with the group icon and name on the top line, the channel name large and the channel number beside the frequency, with two VFOs on and with one](images/image-07e48d891569ca8f.png)
+![A in group mode with the group icon and name on the top line, the channel name large and the channel number beside the frequency, with two VFOs on and with one](images/image-b471429d6da637b9.png)
 
 - `vfo.mode != frequency` covers channel and group mode together. An `if` that tests only for `channel` treats group mode like frequency mode.
 - Outside group mode, the group values hold the last group that VFO used.
@@ -284,7 +284,7 @@ text { value: vfo.letter; color: setting.main_col; }
 
 Below, the same screen with its default settings, a mock-up of the Layout menu after some changes, and the screen after those changes. The menu was built from the compiled data. Its last six lines are the signal meter settings described in the next section.
 
-![The focus screen with a large channel name and a solid signal meter, the Layout menu with the layout’s four settings and the six meter settings, and the screen with a large frequency, a segmented meter and a blue VFO letter](images/image-cdfe190977091426.png)
+![The focus screen with a large channel name and a solid signal meter, the Layout menu with the layout’s four settings and the six meter settings, and the screen with a large frequency, a segmented meter and a blue VFO letter](images/image-7001a1c78b63f819.png)
 
 - **Four types:** on/off, a choice from a list, a number with limits, and a colour. Each has a name and a default.
 - **Saved separately from the layout.** Each choice is stored under its setting’s name, so updating a layout doesn’t lose it. This takes about 4 bytes a setting.
@@ -320,7 +320,7 @@ setting meter_left    { default: #0060FF; }
 
 The prototype drew these four meters. The second and fourth are at S9 +20 dB, and the others at S9 +40 dB, which is full scale.
 
-![Four signal meters: solid with the default settings, 4-pixel segments with a 2-pixel gap, 10-pixel segments with a 3-pixel gap, and one with its own colours from blue through cyan to white](images/image-92e7d4d2533105ec.png)
+![Four signal meters: solid with the default settings, 4-pixel segments with a 2-pixel gap, 10-pixel segments with a 3-pixel gap, and one with its own colours from blue through cyan to white](images/image-bab0db5643d55510.png)
 
 - **In the Layout menu.** A layout with a meter lists the six settings after its own, so the user can change them too. A layout that doesn’t use them doesn’t list or store them.
 - **One colour for each segment.** The gradient belongs to the meter’s full width, so a segment keeps its colour whatever the signal is.
@@ -397,7 +397,7 @@ color: voltage < setting.low_voltage ? RED : AMBER;
 
 The prototype drew these states for the upper VFO: squelch closed, squelch open, scanning, and scan monitor, taken here to mean stopped on a signal. So far it supports colour functions on text, boxes and circles.
 
-![Two-VFO screen with the upper frequency in white, green, blue and purple, and the unused VFO in grey](images/image-1ca06ea91e605e43.png)
+![Two-VFO screen with the upper frequency in white, green, blue and purple, and the unused VFO in grey](images/image-7413db9545ddb202.png)
 
 Font width and height map onto the firmware’s text code as size = height and aspect = width ÷ height. Height covers the full letter range including tails, so capitals are about two thirds of it.
 
