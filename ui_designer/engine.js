@@ -7,29 +7,48 @@ const UI = (() => {
 /* ------------------------------------------------------------------ names known to the firmware */
 const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.step'];
 const FIELDS = ['state', 'letter', 'channel_name', 'rx_frequency', 'rx_tone', 'modulation', 'bandwidth', 'smeter',
-  'channel_number', 'tx_power', 'mode', 'tx_frequency', 'tx_tone', 'busy_lock', 'reversed', 'scramble', 'pttid', 'pttid_type'];
+  'channel_number', 'tx_power', 'mode', 'tx_frequency', 'tx_tone', 'busy_lock', 'reversed', 'scramble', 'pttid', 'pttid_type',
+  'group_name', 'group_number', 'signal_level', 'dbm', 'heard_tone'];
 const ROLES = ['', 'a', 'b', 'c', 'active', 'inactive1', 'inactive2'];
 const STATES = ['none', 'squelch_closed', 'squelch_open', 'scanning', 'scan_monitor', 'transmit'];
 const OFFON = ['off', 'on'];
 /* Fields held as a number: the words a condition can test, and the text that is shown */
-const ENUMS = { state: STATES, mode: ['frequency', 'channel'], modulation: ['FM', 'AM', 'USB'], bandwidth: ['wide', 'narrow'],
+const ENUMS = { state: STATES, mode: ['frequency', 'channel', 'group'], modulation: ['FM', 'AM', 'USB'], bandwidth: ['wide', 'narrow'],
   pttid: ['none', 'bot', 'eot', 'both'], pttid_type: ['DTMF', 'MDC1200'], busy_lock: OFFON, reversed: OFFON, scramble: OFFON,
-  rx_tone: ['none'], tx_tone: ['none'] };
-const LABELS = { state: ['', 'Squelch closed', 'Squelch open', 'Scanning', 'Scan monitor', 'Transmit'], mode: ['Frequency', 'Channel'],
+  rx_tone: ['none'], tx_tone: ['none'], heard_tone: ['none'], tx_power: ['no_transmit', 'zero', 'very_low', 'low', 'medium', 'high', 'very_high'] };
+const LABELS = { state: ['', 'Squelch closed', 'Squelch open', 'Scanning', 'Scan monitor', 'Transmit'], mode: ['Frequency', 'Channel', 'Group'],
   modulation: ['FM', 'AM', 'USB'], bandwidth: ['Wide', 'Narrow'], pttid: ['None', 'BOT', 'EOT', 'Both'], pttid_type: ['DTMF', 'MDC1200'],
-  busy_lock: ['Off', 'On'], reversed: ['Off', 'On'], scramble: ['Off', 'On'] };
+  busy_lock: ['Off', 'On'], reversed: ['Off', 'On'], scramble: ['Off', 'On'],
+  tx_power: ['No transmit', 'Zero', 'Very low', 'Low', 'Medium', 'High', 'Very high'] };
+/* The icons by number, as in nicfw_icon_font.h. The numbers are stored in layouts: only add at the end */
+const ICONS = ['none', 'transmit', 'receive', 'scan', 'busy_lock', 'reversed', 'scramble', 'ctcss', 'dcs', 'frequency_mode', 'channel_mode', 'group_mode',
+  'power_0', 'power_1', 'power_2', 'power_3', 'power_4', 'power_5', 'power_6'];
+/* An icon element can also take a VFO field: the icon for each of its values */
+const ICON_OF = { state: ['none', 'none', 'receive', 'scan', 'scan', 'transmit'], mode: ['frequency_mode', 'channel_mode', 'group_mode'],
+  tx_power: ['power_0', 'power_1', 'power_2', 'power_3', 'power_4', 'power_5', 'power_6'],
+  busy_lock: ['none', 'busy_lock'], reversed: ['none', 'reversed'], scramble: ['none', 'scramble'], rx_tone: ['none', 'ctcss', 'dcs'], tx_tone: ['none', 'ctcss', 'dcs'], heard_tone: ['none', 'ctcss', 'dcs'] };
 const TENTHS = ['voltage'];
 const OLD = { battery: 'voltage' };                     // names that changed: layouts written with the old one still work
 const OPS = ['==', '!=', '<', '>', '<=', '>='];
 const BUILTIN = [['BLACK', 0, 0, 0], ['WHITE', 255, 255, 255], ['RED', 255, 0, 0], ['GREEN', 0, 255, 0], ['BLUE', 0, 0, 255], ['YELLOW', 255, 255, 0],
   ['ORANGE', 255, 128, 0], ['PURPLE', 192, 96, 255], ['GRAY', 150, 150, 150], ['CYAN', 0, 255, 255]];
+/* The settings every layout has without defining them, in the order a meter looks for them. A layout can set their defaults */
+const BUILTIN_SETTINGS = {
+  segment_width: { label: 'Segment width', kind: 2, scale: 1, default: 3, lo: 1, hi: 40, step: 1 },
+  segment_gap:   { label: 'Segment gap',   kind: 2, scale: 1, default: 0, lo: 0, hi: 20, step: 1 },
+  meter_unlit:   { label: 'Meter unlit',   kind: 3, default: '#20242C' },
+  meter_left:    { label: 'Meter left',    kind: 3, default: '#00FF00' },
+  meter_middle:  { label: 'Meter middle',  kind: 3, default: '#FFFF00' },
+  meter_right:   { label: 'Meter right',   kind: 3, default: '#FF0000' } };
 const NOCOL = 127, AND = 0xf0, OR = 0xf1, NOT = 0xf2;
 const PROPS = {
   text: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value', 'decimals', 'from', 'to', 'width', 'narrow', 'scroll'],
+  icon: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value'],
   row: ['x', 'y', 'align', 'width', 'narrow', 'scroll'],
   box: ['x', 'y', 'width', 'height', 'corner', 'fill', 'outline', 'line_width'],
   circle: ['x', 'y', 'radius', 'fill', 'outline', 'line_width'],
   bar: ['x', 'y', 'width', 'height', 'color', 'background', 'value', 'min', 'max'],
+  meter: ['x', 'y', 'width', 'height', 'value', 'min', 'max'],
   area: ['x', 'y', 'width', 'height'], view: ['x', 'y'],
   font: ['height', 'width', 'weight'], setting: ['label', 'type', 'default', 'values', 'min', 'max', 'step'] };
 
@@ -142,7 +161,7 @@ const codes = s => Array.from(s, c => c.charCodeAt(0));
 /* Returns { bytes, screens, sizes, sources }. sources[screen][n] = where element n came from: a list of
    [first line, last line], the element itself first, then the views, ifs and areas around it. */
 function compile(src) {
-  const colors = new Map(), palette = [], settings = new Map(), fonts = new Map(), views = new Map(), funcs = new Map(), screens = new Map(), table = [];
+  const colors = new Map(), palette = [], settings = new Map(), fonts = new Map(), views = new Map(), funcs = new Map(), screens = new Map(), table = [], preset = new Map();
   for (const [k, ...c] of BUILTIN) { colors.set(k, palette.length); palette.push(rgb(...c)); }
   colors.set('GREY', colors.get('GRAY'));
 
@@ -164,7 +183,13 @@ function compile(src) {
       colors.set(k, palette.length); palette.push(rgb(v >> 16, (v >> 8) & 255, v & 255));
       if (palette.length > NOCOL) fail(n, 'there are too many colours');
     } else if (d.kind === 'color') funcs.set(k, d);
-    else if (d.kind === 'setting') {
+    else if (d.kind === 'setting' && Object.hasOwn(BUILTIN_SETTINGS, k)) {
+      allowed(b, ['default'], `"${k}" is in every layout, so it only takes "default": it`);
+      const S = { ...BUILTIN_SETTINGS[k], line: n }, df = need(b, 'default', `"${k}"`, n);
+      S.default = S.kind === 3 ? one(df, 'default', n) : num(df, 'default', n);
+      if (S.kind === 2 && !(Number.isInteger(S.default) && S.lo <= S.default && S.default <= S.hi)) fail(n, `"${k}" is a whole number from ${S.lo} to ${S.hi}`);
+      preset.set(k, S);
+    } else if (d.kind === 'setting') {
       allowed(b, PROPS.setting, 'a setting');
       const ty = one(need(b, 'type', 'a setting', n), 'type', n), df = need(b, 'default', 'a setting', n);
       const S = { label: one(need(b, 'label', 'a setting', n), 'label', n).replace(/^"+|"+$/g, ''), line: n };
@@ -188,6 +213,11 @@ function compile(src) {
   }
   if (!screens.size) fail(1, 'the layout needs a screen, such as: screen main { }');
 
+  /* they are only stored in a layout that uses them */
+  const words = lex(src)[0];
+  if (words.some((w, i) => (w === 'meter' && words[i + 1] === '{' && !['view', 'setting', 'font', 'screen'].includes(words[i - 1])) || (w.startsWith('setting.') && Object.hasOwn(BUILTIN_SETTINGS, w.slice(8)))))
+    for (const k in BUILTIN_SETTINGS) settings.set(k, preset.get(k) || { ...BUILTIN_SETTINGS[k], line: 1 });
+  if (settings.size > 32) fail(1, 'a layout can have at most 32 settings, and a meter uses 6 of them');
   const names = [...settings.keys()];
   const setting = x => x.startsWith('setting.') ? settings.get(x.slice(8)) : undefined;
   const ci = (x, n) => {
@@ -219,7 +249,7 @@ function compile(src) {
       return S.kind !== 2 || E || S.scale !== scale ? fail(n, `"${x}" cannot be compared with "${name}"`) : [i, 8];
     }
     if (E) return E.includes(x) ? [E.indexOf(x), 0] : fail(n, `"${name}" cannot be "${x}"`);
-    return /^\d/.test(x) ? [round(parseFloat(x) * scale), 0] : fail(n, `"${name}" cannot be "${x}"`);
+    return /^-?\d/.test(x) ? [round(parseFloat(x) * scale), 0] : fail(n, `"${name}" cannot be "${x}"`);
   };
   /* a condition -> a list the radio works through with a small stack */
   const cond = (tk, vfo, n) => {
@@ -234,11 +264,13 @@ function compile(src) {
         return setting(v).kind === 0 ? pack(n, 'BBH', 0, i, 1) : fail(n, `"${v}" is not an on/off setting`);
       }
       if (ENUMS[v.split('.').pop()] === OFFON && !OPS.includes(tk[p]) && tk[p] !== '=') return pack(n, 'BBH', 0, vid(v, vfo, n), 1);
-      const op = tk[p++], x = tk[p++];
+      const op = tk[p++];
+      let x = tk[p++];
+      if (x === '-' && tk[p] !== undefined) x += tk[p++];
       if (op === '=') fail(n, 'use "==" to compare');
       if (x === undefined || !OPS.includes(op)) fail(n, `cannot read the condition "${tk.join(' ')}"`);
       const [k, ref] = rhs(x, v, vfo, n);
-      return pack(n, 'BBH', OPS.indexOf(op) | ref, vid(v, vfo, n), k);
+      return pack(n, 'BBh', OPS.indexOf(op) | ref, vid(v, vfo, n), k);
     };
     const both = () => { let e = unary(); while (tk[p] === '&&') { p++; e = [...e, ...unary(), AND]; } return e; };
     const either = () => { let e = both(); while (tk[p] === '||') { p++; e = [...e, ...both(), OR]; } return e; };
@@ -342,11 +374,11 @@ function compile(src) {
       if (d.kind === 'row') {
         allowed(q, PROPS.row, 'a row');
         const [wd, mode] = region(q, ox, area[1], 'a row', n, false), [x, y] = xy(q, n), al = align(q, n);
-        if (!q.items.length) fail(n, 'a row needs texts inside it');
+        if (!q.items.length) fail(n, 'a row needs texts or icons inside it');
         let up = 0, down = 0;
         for (const t of q.items) {
-          if (t.kind !== 'text') fail(t.line, 'a row can only hold texts');
-          for (const [k, v] of t.body.props) if (PROPS.row.includes(k)) fail(v.line, `"${k}" belongs to the row, not to a text in it`);
+          if (t.kind !== 'text' && t.kind !== 'icon') fail(t.line, 'a row can only hold texts and icons');
+          for (const [k, v] of t.body.props) if (PROPS.row.includes(k)) fail(v.line, `"${k}" belongs to the row, not to what is in it`);
           const [, h, base] = font(t.body, n);
           up = Math.max(up, base); down = Math.max(down, h - base);
         }
@@ -358,7 +390,7 @@ function compile(src) {
         out = out.concat(pack(n, 'BBhBBHBH', 11, 5, ox + x, oy + y, al, wd, mode, sub.length), sub);
         continue;
       }
-      if (!['text', 'box', 'circle', 'bar'].includes(d.kind)) fail(n, `no element or view "${d.kind}"`);
+      if (!['text', 'icon', 'box', 'circle', 'bar', 'meter'].includes(d.kind)) fail(n, `no element or view "${d.kind}"`);
       if (q.items.length) fail(q.items[0].line, `did not expect "${q.items[0].kind}" inside "${d.kind}"`);
       let [conds, col] = colour(prop(q, 'color', ['WHITE']), vfo, n), nf = 0, rec;
       if (d.kind === 'text') {
@@ -384,12 +416,24 @@ function compile(src) {
           if (v[i++] !== '+') fail(n, 'join texts with "+"');
         }
         rec = [...pack(n, 'hBBBBHBB', ox + x, oy + y, al, fi, col, wd, mode, tb.length), ...tb];
+      } else if (d.kind === 'icon') {
+        allowed(q, PROPS.icon, 'an icon');
+        const [x, y] = xy(q, n), al = align(q, n), [fi, h] = font(q, n), v = one(need(q, 'value', 'an icon', n), 'value', n), k = ICONS.indexOf(v === 'no_transmit' ? 'power_0' : v);
+        if (area && oy + y + h > area[0]) fail(n, `the icon reaches ${oy + y + h - area[0]} pixels below its area`);
+        if (k < 0 && !ICON_OF[v.split('.')[1]]) fail(n, `no icon "${v}"`);
+        rec = [...pack(n, 'hBBBBHBB', ox + x, oy + y, al, fi, col, 0, 0, 2), ...(k >= 0 ? [3, k] : [2, vid(v, vfo, n)])];
       } else if (d.kind === 'bar') {
         allowed(q, PROPS.bar, 'a bar');
         const [x, y, w, h, lo, hi] = xy(q, n, 'width', 'height', 'min', 'max');
         inside(ox + x, oy + y, w, h, 'bar', n);
         if (lo >= hi) fail(n, '"min" must be smaller than "max"');
         rec = pack(n, 'hBhBBhhBB', ox + x, oy + y, w, h, vid(one(need(q, 'value', 'a bar', n), 'value', n), vfo, n), lo, hi, col, ci(one(prop(q, 'background', ['BLACK']), 'background', n), n));
+      } else if (d.kind === 'meter') {
+        allowed(q, PROPS.meter, 'a meter');
+        const [x, y, w, h, lo, hi] = xy(q, n, 'width', 'height', 'min', 'max');
+        inside(ox + x, oy + y, w, h, 'meter', n);
+        if (lo >= hi) fail(n, '"min" must be smaller than "max"');
+        rec = pack(n, 'hBhBBhhB', ox + x, oy + y, w, h, vid(one(need(q, 'value', 'a meter', n), 'value', n), vfo, n), lo, hi, names.indexOf('segment_width'));
       } else {
         let x, y, w, h, co;
         if (d.kind === 'box') {
@@ -412,7 +456,7 @@ function compile(src) {
       }
       const c = conds.flatMap(([e, k]) => [e.length, k, ...e]), size = rec.length + c.length + 4;
       if (size > 255) fail(n, 'this element is too long');
-      out = out.concat([size, { text: 0, box: 1, circle: 1, bar: 2 }[d.kind], conds.length, nf], rec, c);
+      out = out.concat([size, { text: 0, icon: 0, box: 1, circle: 1, bar: 2, meter: 6 }[d.kind], conds.length, nf], rec, c);
       places.push(here);
     }
     return out;
@@ -426,11 +470,12 @@ function compile(src) {
     scr.push(b); sources.push(places); sizes[k] = b.length;
   }
   const z = t => [...codes(bytesOf(t)), 0], own = BUILTIN.length;
+  const shade = (c, n) => c[0] === '#' ? rgb(...[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))) : palette[ci(c, n)];
   let sb = [], dirs = [], off = 0;
   for (const [k, S] of settings) {
-    sb = sb.concat(S.kind, z(k), z(S.label), pack(S.line, 'H', S.kind === 3 ? palette[ci(S.default, S.line)] : S.default));
+    sb = sb.concat(S.kind, z(k), z(S.label), pack(S.line, S.kind === 2 ? 'h' : 'H', S.kind === 3 ? shade(S.default, S.line) : S.default));
     if (S.kind === 1) sb = sb.concat(S.choices.length, ...S.choices.map(z));
-    if (S.kind === 2) sb = sb.concat(pack(S.line, 'BHHH', S.scale, S.lo, S.hi, S.step));
+    if (S.kind === 2) sb = sb.concat(pack(S.line, 'BhhH', S.scale, S.lo, S.hi, S.step));
   }
   if ([...settings.values()].some(S => S.kind === 3)) for (const [k, i] of colors) if (i >= own) sb = sb.concat(z(k));   // names of the layout's own colours, for the menu
   sizes.settings = sb.length;
@@ -449,7 +494,7 @@ function start(wasm) {
   api.fb = fb;
 }
 const put = t => { const n = Math.min(t.length, 1023); for (let i = 0; i < n; i++) text[i] = t.charCodeAt(i); text[n] = 0; };
-const use = st => C.style(st.size, st.aspect, st.weight, st.fore, st.back);
+const use = st => C.style(st.size, st.aspect, st.weight, st.fore, st.back, st.icon ? 1 : 0);
 const width = (t, st) => { use(st); put(t); return C.width(); };
 const drawText = (x, y, t, st) => { use(st); put(t); C.draw(x, y); };
 
@@ -468,6 +513,13 @@ function get(R, i) {
   const v = who(R, r);
   if (!v) return null;
   return FIELDS[f] === 'letter' ? v.toUpperCase() : R.vfos[v][FIELDS[f]];
+}
+
+/* the colour t / of of the way from a to b, both RGB565 */
+function blend(a, b, t, of) {
+  if (!of) return a;
+  const part = (s, m) => { const p = a >> s & m, q = b >> s & m; return p + Math.floor((2 * (q - p) * t + of) / (2 * of)) << s; };
+  return part(11, 31) | part(5, 63) | part(0, 31);
 }
 
 class Screen {
@@ -493,7 +545,7 @@ class Screen {
       const S = { kind: b[p++], id: z(), label: z(), default: this.u16(p) }; p += 2;
       if (S.kind === 0) S.choices = ['Off', 'On'];
       if (S.kind === 1) { const c = b[p++]; S.choices = Array.from({ length: c }, z); }
-      if (S.kind === 2) { S.scale = b[p]; S.lo = this.u16(p + 1); S.hi = this.u16(p + 3); S.step = this.u16(p + 5); p += 7; }
+      if (S.kind === 2) { S.default = S.default << 16 >> 16; S.scale = b[p]; S.lo = this.i16(p + 1); S.hi = this.i16(p + 3); S.step = this.u16(p + 5); p += 7; }
       this.settings.push(S);
     }
     this.colorNames = [...BUILTIN.map(c => c[0]), ...(p < end ? Array.from({ length: npal }, z) : [])];
@@ -515,10 +567,15 @@ class Screen {
       if (it.k === 0) {
         Object.assign(it, { x: this.i16(q), y: b[q + 2], al: b[q + 3], si: b[q + 4], col: b[q + 5], w: this.u16(q + 6), mode: b[q + 8], tok: [], sc: null });
         const stop = q + 10 + b[q + 9]; q += 10; cols = [it.col];
+        if (q < stop && (b[q] === 2 || b[q] === 3)) { it.icon = [b[q], b[q + 1]]; if (b[q] === 2) it.deps.add(b[q + 1]); q = stop; }
         while (q < stop) if (b[q] === 1) { it.tok.push([b[q + 1], b[q + 2]]); it.deps.add(b[q + 1]); q += 3; } else it.tok.push(String.fromCharCode(b[q++]));
       } else if (it.k === 1) {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.corner = b[q + 6]; it.line = b[q + 7]; it.fill = b[q + 8]; it.outline = b[q + 9];
         cols = [it.fill, it.outline].filter(c => c !== NOCOL); q += 10;
+      } else if (it.k === 6) {
+        it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9); it.set = b[q + 11];
+        it.deps.add(it.value); cols = []; q += 12;
+        for (let i = 0; i < 6; i++) it.deps.add(7 << 5 | it.set + i);
       } else {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9); it.col = b[q + 11]; it.back = b[q + 12];
         it.deps.add(it.value); cols = [it.col, it.back]; q += 13;
@@ -538,7 +595,7 @@ class Screen {
       if (ex[p] === NOT) { st.push(!st.pop()); p++; }
       else if (ex[p] >= AND) { const b = st.pop(), a = st.pop(); st.push(ex[p] === AND ? a && b : a || b); p++; }
       else {
-        const x = get(R, ex[p + 1]); let k = ex[p + 2] | ex[p + 3] << 8;
+        const x = get(R, ex[p + 1]); let k = (ex[p + 2] | ex[p + 3] << 8) << 16 >> 16;
         if (ex[p] & 8) k = get(R, k);
         st.push(x !== null && [x === k, x !== k, x < k, x > k, x <= k, x >= k][ex[p] & 7]); p += 4;
       }
@@ -565,7 +622,7 @@ class Screen {
     }
     return c;
   }
-  rect(it) { return it.k === 1 || it.k === 2 ? it.box : it.last.rect; }
+  rect(it) { return it.k === 1 || it.k === 2 || it.k === 6 ? it.box : it.last.rect; }
   fill(x, y, w, h, c) { w = Math.min(x + w, 320) - Math.max(x, 0); x = Math.max(x, 0); h = Math.min(h, 240 - y); if (w > 0 && h > 0) C.fill(x, y, w, h, c); }
 
   /* Bring the picture up to date. now = milliseconds, for scrolling. Returns { items, pixels, ms }: what was redrawn, and the estimated time on the radio */
@@ -580,7 +637,7 @@ class Screen {
     const gone = this.items.filter(i => i.last && !i.on);
     for (const it of [...gone.filter(i => i.k !== 1), ...gone.filter(i => i.k === 1)]) {       // boxes last: they lie under the rest
       const q = this.rect(it);
-      this.fill(...q, it.k === 2 ? this.under(it, q[0], q[1]) : it.k === 1 ? 0 : it.last.back);
+      this.fill(...q, it.k === 2 || it.k === 6 ? this.under(it, q[0], q[1]) : it.k === 1 ? 0 : it.last.back);
       if (it.k === 1) dirty.push(q);
       it.sc = null; it.last = null; this.warn.delete(it);
     }
@@ -589,7 +646,7 @@ class Screen {
       if (it.last && dirty.some(q => hit(this.rect(it), q))) it.last = null;
       if (!it.last || [...it.deps].some(d => changed.has(d)) || (it.sc && now >= it.sc.due)) {
         items++;
-        if (this[['text', 'shape', 'bar', , , 'row'][it.k]](it, R)) dirty.push(it.box);         // a filled shape was drawn: what lies on it goes again
+        if (this[['text', 'shape', 'bar', , , 'row', 'meter'][it.k]](it, R)) dirty.push(it.box);         // a filled shape was drawn: what lies on it goes again
       }
     }
     const sent = C.counts(0), drawn = C.counts(1);
@@ -610,7 +667,28 @@ class Screen {
     else this.fill(x + n, y, o[0] - n, h, bk);
     it.last = [n, f, bk];
   }
+  /* A signal meter: segments of one colour each, lit from the left, in a gradient of three colours over the whole width */
+  meter(it, R) {
+    const [x, y, w, h] = it.box, [sw, gap, unlit, left, middle, right] = R.set.slice(it.set, it.set + 6), back = this.under(it, x, y), o = it.last;
+    const seg = Math.min(sw, w), pitch = seg + gap, n = Math.floor((w + gap) / pitch), v = Number(get(R, it.value)) || 0;
+    const lit = Math.max(0, Math.min(n, Math.floor((v - it.lo) * n / (it.hi - it.lo)))), look = [seg, gap, unlit, left, middle, right, back].join();
+    const color = i => i >= lit ? unlit : 2 * i <= n - 1 ? blend(left, middle, 2 * i, n - 1) : blend(middle, right, 2 * i - (n - 1), n - 1);
+    const all = !o || o.look !== look, from = all ? 0 : Math.min(lit, o.lit), to = all ? n : Math.max(lit, o.lit);
+    for (let i = from; i < to; i++) this.fill(x + i * pitch, y, seg, h, color(i));
+    if (all) {                                  // the gaps, and what is left over at the right
+      if (gap) for (let i = 0; i < n - 1; i++) this.fill(x + i * pitch + seg, y, gap, h, back);
+      const end = n * pitch - gap;
+      this.fill(x + end, y, w - end, h, back);
+    }
+    it.last = { lit, look };
+  }
+  iconNumber([how, k], R) {
+    if (how === 3) return k;
+    const v = get(R, k), f = FIELDS[k & 31];
+    return v === null ? 0 : ICONS.indexOf(ICON_OF[f][f.endsWith('_tone') ? (v ? v & 0x8000 ? 2 : 1 : 0) : v]);
+  }
   words(it, R) {
+    if (it.icon) return String.fromCharCode(1 + this.iconNumber(it.icon, R));      // one character, which the drawing code takes as an icon
     let t = '';
     for (const k of it.tok) {
       if (typeof k === 'string') { t += k; continue; }
@@ -627,7 +705,7 @@ class Screen {
     }
     return t;
   }
-  style(it, aspect = 1) { const s = this.styles[it.si]; return { size: s.size, aspect: Math.fround(s.aspect * aspect), weight: s.weight, fore: 0, back: 0 }; }
+  style(it, aspect = 1) { const s = this.styles[it.si]; return { size: s.size, aspect: Math.fround(s.aspect * aspect), weight: s.weight, fore: 0, back: 0, icon: !!it.icon }; }
   fits(t, st, w) { let n = t.length; while (n && width(t.slice(0, n), st) > w) n--; return t.slice(0, n); }   // whole characters only
   scrolled(it, t, st, long) {
     const PAUSE = 1500, step = Math.floor(1000 / (it.mode >> 2)), end = () => width(t.slice(it.sc.pos), st) <= it.w;
@@ -639,7 +717,7 @@ class Screen {
     }
     return this.fits(t.slice(it.sc.pos), st, it.w);
   }
-  outside(it, t, x, w, bottom) { if (x < 0 || x + w > 320 || bottom > 240) this.warn.set(it, textOf(t)); else this.warn.delete(it); }
+  outside(it, t, x, w, bottom) { if (x < 0 || x + w > 320 || bottom > 240) this.warn.set(it, it.icon ? null : textOf(t)); else this.warn.delete(it); }
   text(it, R) {
     const o = it.last, y = it.y, full = this.words(it, R), st = this.style(it), col = this.pick(it, it.col, R);
     let t = full, W = width(t, st);
@@ -678,7 +756,7 @@ class Screen {
     }
     const top = Math.max(...runs.map(q => q.base)), H = Math.max(...runs.map(q => top - q.base + q.h)), o = it.last;
     const x0 = it.w ? it.x + [0, Math.floor((it.w - x) / 2), it.w - x][it.al] : it.x - [0, x >> 1, x][it.al], back = this.under(it, x0 + (x >> 1), it.y + (H >> 1));
-    this.outside(it, runs.map(q => q.t).join(''), x0, x, it.y + H);
+    this.outside(it, runs.filter(q => !q.st.icon).map(q => q.t).join(''), x0, x, it.y + H);
     const same = o && o.rect[0] === x0 && o.rect[2] === x && o.rect[3] === H && o.back === back && o.runs.every((q, i) => q.x === runs[i].x && q.W === runs[i].W);
     if (o && !same) this.fill(...o.rect, o.back);
     runs.forEach((q, i) => {
@@ -704,7 +782,7 @@ class Screen {
   }
 }
 
-const api = { GLOBALS, FIELDS, ROLES, STATES, ENUMS, LABELS, BUILTIN, PROPS, LayoutError, compile, start, Screen, tone, rgb, fb: null };
+const api = { GLOBALS, FIELDS, ROLES, STATES, ENUMS, LABELS, ICONS, ICON_OF, BUILTIN, BUILTIN_SETTINGS, PROPS, LayoutError, compile, start, Screen, tone, rgb, fb: null };
 return api;
 })();
 if (typeof module !== 'undefined') module.exports = UI;

@@ -78,6 +78,7 @@ main{flex:1;min-height:0;display:grid;gap:0 20px;padding:0 16px 16px;grid-templa
 .CodeMirror-hints{font:14px/1.5 var(--mono);background:var(--panel);border-color:var(--line);z-index:20}.CodeMirror-hint{color:var(--ink)}li.CodeMirror-hint-active{background:var(--ink);color:var(--bg)}
 #help table{border-collapse:collapse;width:100%;font-size:15px}
 #help td,#help th{text-align:start;vertical-align:top;padding:8px 12px 8px 0;border-top:1px solid var(--line)}
+#help th{min-width:62px}
 #help h2:not(:first-child){margin-top:24px}
 #help code{font:13.5px/1.5 var(--mono);overflow-wrap:anywhere}
 #help pre{overflow-x:auto;font:13.5px/1.5 var(--mono);margin:0}

@@ -5,10 +5,13 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const KEY = 'nicfw-designer', VFOS = ['a', 'b', 'c'];
 
 /* ------------------------------------------------------------------ the pretend radio */
-const vfo = (name, hz, tone, state, smeter, mode, number) => ({ channel_name: name, rx_frequency: hz, tx_frequency: hz, rx_tone: tone, tx_tone: tone, state, smeter, mode,
-  channel_number: number, modulation: 0, bandwidth: 0, tx_power: 50, busy_lock: 0, reversed: 0, scramble: 0, pttid: 0, pttid_type: 0 });
+// S0 is -147 dBm from 30 MHz up and -127 dBm below it, and an S unit is 6 dB
+const floorDbm = hz => hz < 30e6 ? -127 : -147, minus = n => String(n).replace('-', '−');
+const sUnit = db => Math.min(9, Math.floor(db / 6)), sText = db => `S${sUnit(db)}` + (db > 54 ? ` +${db - 54} dB` : '');
+const vfo = (name, hz, tone, state, level, mode, number, group) => ({ channel_name: name, rx_frequency: hz, tx_frequency: hz, rx_tone: tone, tx_tone: tone, heard_tone: 0, state, smeter: sUnit(level), signal_level: level, dbm: level + floorDbm(hz), mode,
+  channel_number: number, modulation: 0, bandwidth: 0, tx_power: 5, busy_lock: 0, reversed: 0, scramble: 0, pttid: 0, pttid_type: 0, group_name: group, group_number: number });
 const freshRadio = () => ({ time: '21:47', voltage: 138, tx_time: 12, 'radio.squelch': 1, 'radio.step': 12500, enabled: 'abc', active: 'a',
-  vfos: { a: vfo('Calling', 145500000, 885, 2, 7, 1, 1), b: vfo('Repeater', 433125000, 0x8000 + 0o23, 1, 0, 0, 2), c: vfo('PMR 1', 446006250, 0, 1, 0, 1, 3) } });
+  vfos: { a: vfo('Calling', 145500000, 885, 2, 42, 1, 1, 'Repeaters'), b: vfo('Repeater', 433125000, 0x8000 + 0o23, 1, 0, 0, 2, 'Group-02'), c: vfo('PMR 1', 446006250, 0, 1, 0, 1, 3, 'Group-03') } });
 
 let store = { v: 1, layouts: { 'My main radio': SAMPLES['Main radio'] }, current: 'My main radio', radio: freshRadio(), sets: {} };
 let editing = 'a', built = null, screen = null, index = 0, saved = true, startTime = performance.now();
@@ -16,7 +19,7 @@ const now = () => performance.now() - startTime;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); saved = true; } catch { saved = false; } };
 
 /* Earlier samples that were stored and never edited are replaced by the present ones. By a number made from their text */
-const EARLIER = { '-1304418498': 'Main radio', '-1039812274': 'Three fixed VFOs' };
+const EARLIER = { '-1304418498': 'Main radio', '-1039812274': 'Three fixed VFOs', '-763440375': 'Main radio', '-1386814313': 'Three fixed VFOs', '-1546053715': 'Main radio', '1803348137': 'Three fixed VFOs', '-1869578137': 'Main radio', '-943861873': 'Main radio', '654121295': 'Three fixed VFOs', '-559366140': 'Main radio' };
 const mark = s => { let n = 0; for (const c of s) n = (n * 31 + c.charCodeAt(0)) | 0; return n; };
 
 /* What was stored, checked field by field so that an old or damaged copy still loads */
@@ -28,6 +31,12 @@ function adopt(d) {
   const R = store.radio, Q = d.radio || {};
   for (const k in R) if (k !== 'vfos' && typeof Q[k] === typeof R[k]) R[k] = Q[k];
   for (const v of VFOS) for (const k in R.vfos[v]) if (Q.vfos && Q.vfos[v] && typeof Q.vfos[v][k] === typeof R.vfos[v][k]) R.vfos[v][k] = Q.vfos[v][k];
+  for (const v of VFOS) {                        // the S units always follow the signal level, which older copies don't have
+    const V = R.vfos[v], P = Q.vfos && Q.vfos[v];
+    if (P && P.signal_level === undefined && P.smeter >= 0) V.signal_level = P.smeter * 6;
+    V.signal_level = Math.max(0, Math.min(94, Math.round(V.signal_level) || 0)); V.smeter = sUnit(V.signal_level); V.dbm = V.signal_level + floorDbm(V.rx_frequency);
+  }
+  for (const v of VFOS) for (const k in UI.LABELS) if (UI.LABELS[k][R.vfos[v][k]] === undefined) R.vfos[v][k] = freshRadio().vfos[v][k];      // a value that no longer exists
   if (!/^a?b?c?$/.test(R.enabled) || !R.enabled) R.enabled = 'abc';
   if (!R.enabled.includes(R.active)) R.active = R.enabled[0];
 }
@@ -38,6 +47,8 @@ const wide = Uint32Array.from({ length: 65536 }, (_, c) => 0xff000000 | Math.rou
 function show() { const f = UI.fb; for (let i = 0; i < 76800; i++) pixels[i] = wide[f[i]]; ctx.putImageData(image, 0, 0); }
 
 function refresh() {                             // after any change of a value
+  for (const v of VFOS) { const V = store.radio.vfos[v]; V.dbm = V.signal_level + floorDbm(V.rx_frequency); }
+  if ($('o-dbm')) $('o-dbm').textContent = minus(store.radio.vfos[editing].dbm);
   if (!screen) return;
   const full = screen.first, d = screen.draw(store.radio, now());
   show();
@@ -49,7 +60,7 @@ setInterval(() => { if (screen && screen.items.some(i => i.sc && i.sc.due <= now
 
 function warnings() {
   const src = built.sources[index], line = i => src[i][0][0], list = [];
-  for (const [it, t] of screen.warn) list.push([line(screen.items.indexOf(it)), `"${t}" runs off the screen, so some characters are not drawn`]);
+  for (const [it, t] of screen.warn) list.push([line(screen.items.indexOf(it)), t === null ? 'the icon runs off the screen, so it is not drawn' : `"${t}" runs off the screen, so some characters are not drawn`]);
   for (const [i, j] of screen.overlaps()) list.push([line(j), `overlaps the element on line ${line(i)}, which can leave marks when one of them changes`]);
   $('warnings').innerHTML = [...new Map(list.map(w => [w.join(), w])).values()].slice(0, 8).map(([n, t]) => `<li><button data-line="${n}">Line ${n}</button>${esc(t)}</li>`).join('');
 }
@@ -86,7 +97,7 @@ CodeMirror.defineSimpleMode('nicfw', {
   start: [
     { regex: /\/\/.*/, token: 'comment' }, { regex: /\/\*/, token: 'comment', next: 'comment' }, { regex: /"[^"]*"?/, token: 'string' },
     { regex: /#[0-9A-Fa-f]{6}\b|\d+(?:\.\d+)?/, token: 'number' },
-    { regex: /(?:if|else|screen|area|view|row|text|box|circle|bar|font|setting)\b(?!\s*:)/, token: 'keyword' }, { regex: /color\b(?!\s*:)/, token: 'keyword' },
+    { regex: /(?:if|else|screen|area|view|row|text|box|circle|bar|meter|icon|font|setting)\b(?!\s*:)/, token: 'keyword' }, { regex: /color\b(?!\s*:)/, token: 'keyword' },
     { regex: /[A-Za-z_]\w*(?=\s*:(?!\s*[A-Z]+\s*;?\s*$))/, token: 'property' },
     { regex: /[A-Z][A-Z0-9_]+\b/, token: 'atom' },
     { regex: /(?:setting|active|inactive1|inactive2|vfo|a|b|c|radio)\.\w+/, token: 'variable-2' },
@@ -100,7 +111,7 @@ const editor = CodeMirror.fromTextArea($('src'), { mode: 'nicfw', lineNumbers: t
 editor.getInputField().setAttribute('aria-label', 'Layout code');
 
 /* What can go at the cursor */
-const ELEMENTS = ['text', 'box', 'circle', 'bar', 'row', 'area', 'if'];
+const ELEMENTS = ['text', 'icon', 'box', 'circle', 'bar', 'meter', 'row', 'area', 'if'];
 const roles = UI.ROLES.slice(1);
 function hint(cm) {
   const cur = cm.getCursor(), left = cm.getRange({ line: 0, ch: 0 }, cur), word = /[\w.#]*$/.exec(left)[0];
@@ -109,7 +120,7 @@ function hint(cm) {
   const stack = [];
   for (const m of code.matchAll(/([^{};]*)([{};])/g)) if (m[2] === '{') stack.push(m[1].trim()); else if (m[2] === '}') stack.pop();
   const kinds = stack.map(s => s.split(/[\s(]/)[0]), kind = kinds[kinds.length - 1], tail = /[^{};]*$/.exec(code)[0], prop = /^\s*(\w+)\s*:/.exec(tail);
-  const inVfo = stack.some(s => /^(area|view)\b/.test(s)), settings = named('setting'), views = named('view'), fonts = named('font');
+  const inVfo = stack.some(s => /^(area|view)\b/.test(s)), settings = [...new Set([...named('setting'), ...Object.keys(UI.BUILTIN_SETTINGS)])], views = named('view'), fonts = named('font');
   const funcs = [...all.matchAll(/\bcolor\s+(\w+)\s*\(/g)].map(m => m[1]), colors = [...UI.BUILTIN.map(c => c[0]), ...[...all.matchAll(/\bcolor\s+(\w+)\s*=/g)].map(m => m[1])];
   const who = [...(inVfo ? ['vfo'] : []), ...roles];
   const values = () => [...UI.GLOBALS, ...settings.map(s => 'setting.' + s), ...who.flatMap(r => [...UI.FIELDS, 'rx_frequency_part', 'tx_frequency_part'].map(f => `${r}.${f}`))];
@@ -120,11 +131,12 @@ function hint(cm) {
     const own = m && m[1].startsWith('setting.') && new RegExp(`setting\\s+${f}\\s*{[^}]*values\\s*:([^;]*);`).exec(all);
     list = own ? own[1].split(',').map(s => s.trim()) : E || values();
   } else if (kind === 'color') list = prop ? colors : [...UI.STATES, 'default'].map(s => s + ': ');
+  else if (kind === 'icon' && prop && prop[1] === 'value') list = [...UI.ICONS, ...who.flatMap(r => Object.keys(UI.ICON_OF).map(f => `${r}.${f}`))];
   else if (prop) list = ({ align: ['left', 'center', 'right'], narrow: ['on', 'off'], scroll: ['on', 'off'], type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint() })[prop[1]] || [];
   else if (!stack.length) list = /^\s*$/.test(tail) ? ['color ', 'font ', 'setting ', 'view ', 'screen '] : [];
   else {
     const props = (kinds.length > 1 || kind === 'font' || kind === 'setting') && UI.PROPS[kind] || [];
-    list = [...(kind === 'if' || kind === 'else' || ['view', 'screen', 'area'].includes(kind) ? [...ELEMENTS, ...views.map(v => v + '(vfo);')] : kind === 'row' ? ['text'] : []), ...(kind === 'view' ? [] : props.map(p => p + ': '))];
+    list = [...(kind === 'if' || kind === 'else' || ['view', 'screen', 'area'].includes(kind) ? [...ELEMENTS, ...views.map(v => v + '(vfo);')] : kind === 'row' ? ['text', 'icon'] : []), ...(kind === 'view' ? [] : props.map(p => p + ': '))];
     if (views.includes(kind)) list = ['x: ', 'y: '];
   }
   const w = word.toLowerCase(), starts = list.filter(s => s.toLowerCase().startsWith(w)), within = w ? list.filter(s => !starts.includes(s) && s.toLowerCase().includes(w)) : [];
@@ -167,7 +179,7 @@ function load() {
   startTime = performance.now(); hover = -1;
   menu(); refresh();
 }
-const fits = (S, v) => S.kind === 3 ? screen.pal.includes(v) : S.kind === 2 ? v >= S.lo && v <= S.hi : v >= 0 && v < S.choices.length;
+const fits = (S, v) => S.kind === 3 ? v === S.default || screen.pal.includes(v) : S.kind === 2 ? v >= S.lo && v <= S.hi : v >= 0 && v < S.choices.length;
 $('screens').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; index = +b.dataset.screen; wanted = built.screens[index]; for (const q of $('screens').children) q.setAttribute('aria-pressed', q === b); load(); });
 
 /* ------------------------------------------------------------------ controls */
@@ -207,25 +219,27 @@ const pick = (k, V, label) => field('v-' + k, label, `<select id="v-${k}">${opts
 const tick = (k, V, label) => `<label class="f tick" for="v-${k}"><input type="checkbox" id="v-${k}" ${V[k] ? 'checked' : ''}><span>${label}</span></label>`;
 function vfoFields() {
   const V = store.radio.vfos[editing];
-  $('fields').innerHTML = `<div class="grid">${seg('mode', ['Frequency', 'Channel'], V.mode, `VFO ${editing.toUpperCase()} mode`)}${seg('state', UI.STATES.map(s => NAMES[s]), V.state, 'State')}
+  $('fields').innerHTML = `<div class="grid">${seg('mode', UI.LABELS.mode, V.mode, `VFO ${editing.toUpperCase()} mode`)}${seg('state', UI.STATES.map(s => NAMES[s]), V.state, 'State')}
     ${freq('rx_frequency', V.rx_frequency, 'Receive, MHz')}${freq('tx_frequency', V.tx_frequency, 'Transmit, MHz')}
     ${field('v-channel_name', 'Channel name', `<input id="v-channel_name" type="text" maxlength="64" value="${esc(V.channel_name)}" autocomplete="off">`, 'wide')}
     ${field('v-channel_number', 'Channel number', `<input id="v-channel_number" type="number" min="1" max="999" value="${V.channel_number}">`)}
-    ${field('v-smeter', `Signal, S<output id="o-smeter">${V.smeter}</output>`, `<input id="v-smeter" type="range" min="0" max="9" value="${V.smeter}">`)}
-    ${field('v-rx_tone', 'Receive tone', `<input id="v-rx_tone" type="text" value="${UI.tone(V.rx_tone)}" placeholder="88.5 or D023" autocomplete="off">`)}${field('v-tx_tone', 'Transmit tone', `<input id="v-tx_tone" type="text" value="${UI.tone(V.tx_tone)}" placeholder="88.5 or D023" autocomplete="off">`)}
-    ${pick('modulation', V, 'Modulation')}${pick('bandwidth', V, 'Bandwidth')}${field('v-tx_power', 'Power, 0 to 255', `<input id="v-tx_power" type="number" min="0" max="255" value="${V.tx_power}">`)}
+    ${field('v-group_name', 'Group name', `<input id="v-group_name" type="text" maxlength="64" value="${esc(V.group_name)}" autocomplete="off">`, 'wide')}
+    ${field('v-group_number', 'Group number', `<input id="v-group_number" type="number" min="1" max="255" value="${V.group_number}">`)}
+    ${field('v-signal_level', `Signal, <output id="o-signal">${sText(V.signal_level)}</output>, <output id="o-dbm">${minus(V.dbm)}</output> dBm`, `<input id="v-signal_level" type="range" min="0" max="94" value="${V.signal_level}">`)}
+    ${field('v-rx_tone', 'Receive tone', `<input id="v-rx_tone" type="text" value="${UI.tone(V.rx_tone)}" placeholder="88.5 or D023" autocomplete="off">`)}${field('v-tx_tone', 'Transmit tone', `<input id="v-tx_tone" type="text" value="${UI.tone(V.tx_tone)}" placeholder="88.5 or D023" autocomplete="off">`)}${field('v-heard_tone', 'Tone heard', `<input id="v-heard_tone" type="text" value="${UI.tone(V.heard_tone)}" placeholder="None" autocomplete="off">`)}
+    ${pick('modulation', V, 'Modulation')}${pick('bandwidth', V, 'Bandwidth')}${pick('tx_power', V, 'Transmit power')}
     ${pick('pttid', V, 'PTT ID')}${pick('pttid_type', V, 'PTT ID type')}${tick('busy_lock', V, 'Busy lock')}${tick('reversed', V, 'Reversed')}${tick('scramble', V, 'Scramble')}</div>`;
 }
 const whole = (e, lo, hi) => { const v = e.value.trim() === '' ? NaN : Number(e.value); return Number.isInteger(v) && v >= lo && v <= hi ? v : NaN; };
 $('fields').addEventListener('input', e => {
   const k = e.target.id.slice(2), V = store.radio.vfos[editing];
-  const v = k.endsWith('_frequency') ? (e.target.value.trim() === '' && k[0] === 't' ? 0 : readMhz(e.target.value)) : k.endsWith('_tone') ? readTone(e.target.value) : k === 'channel_name' ? e.target.value
-    : e.target.type === 'checkbox' ? +e.target.checked : k === 'channel_number' ? whole(e.target, 1, 999) : k === 'tx_power' ? whole(e.target, 0, 255) : +e.target.value;
+  const v = k.endsWith('_frequency') ? (e.target.value.trim() === '' && k[0] === 't' ? 0 : readMhz(e.target.value)) : k.endsWith('_tone') ? readTone(e.target.value) : k.endsWith('_name') ? e.target.value
+    : e.target.type === 'checkbox' ? +e.target.checked : k === 'channel_number' ? whole(e.target, 1, 999) : k === 'group_number' ? whole(e.target, 1, 255) : +e.target.value;
   const bad = Number.isNaN(v);
   e.target.setAttribute('aria-invalid', bad);
   if (bad) return;
   V[k] = v;
-  if (k === 'smeter') $('o-smeter').textContent = v;
+  if (k === 'signal_level') { V.smeter = sUnit(v); $('o-signal').textContent = sText(v); }
   changed();
 });
 function stepBy(k, by) {
@@ -270,7 +284,7 @@ function menu() {
     if (S.kind === 0) return `<label class="f tick" for="${id}"><input type="checkbox" id="${id}" data-i="${i}" ${v ? 'checked' : ''}><span>${L}</span></label>`;
     if (S.kind === 1) return field(id, L, `<select id="${id}" data-i="${i}">${opts(S.choices, v)}</select>`);
     if (S.kind === 2) return field(id, `${L}, <output>${(v / S.scale).toFixed(S.scale > 1 ? 1 : 0)}</output>`, `<input id="${id}" data-i="${i}" type="range" min="${S.lo}" max="${S.hi}" step="${S.step || 1}" value="${v}">`);
-    return field(id, L, `<select id="${id}" data-i="${i}">${screen.pal.map((c, j) => `<option value="${c}"${c === v ? ' selected' : ''}>${esc(screen.colorNames[j] || c)}</option>`).join('')}</select>`);
+    return field(id, L, `<select id="${id}" data-i="${i}">${screen.pal.includes(S.default) ? '' : `<option value="${S.default}"${v === S.default ? ' selected' : ''}>Default</option>`}${screen.pal.map((c, j) => `<option value="${c}"${c === v ? ' selected' : ''}>${esc(screen.colorNames[j] || c)}</option>`).join('')}</select>`);
   }).join('');
 }
 $('menu').addEventListener('input', e => {
@@ -350,10 +364,14 @@ across.addEventListener('change', settle);
 const code = list => list.map(s => `<code>${esc(s)}</code>`).join(', ');
 const table = rows => `<table>${rows.map(([a, b]) => `<tr><th scope="row"><code>${a}</code></th><td>${b}</td></tr>`).join('')}</table>`;
 $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at the cursor'], ['Ctrl+Z', 'Undo'], ['Ctrl+F', 'Search'], ['Ctrl+/', 'Turn lines into comments and back']])}
-<h2>Elements and their properties</h2>${table(['text', 'row', 'box', 'circle', 'bar', 'area'].map(k => [k, code(UI.PROPS[k])]))}
+<h2>Elements and their properties</h2>${table(['text', 'icon', 'row', 'box', 'circle', 'bar', 'meter', 'area'].map(k => [k, code(UI.PROPS[k])]))}
 <h2>Parts of a layout</h2>${table([['screen main { }', 'What is shown in one mode'], ['area top(active) { }', `Part of the screen for one VFO: ${code(roles)}`], ['view name(vfo) { }', 'A block to use again: <code>name(vfo) { y: 20; }</code>'], ['if (…) { } else { }', 'Tests with <code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&amp;&amp;</code> <code>||</code> <code>!</code>'],
   ['font name { }', code(UI.PROPS.font)], ['color NAME = #40A0FF;', 'A colour of your own'], ['color name(vfo) { }', 'A colour for each state, then <code>default</code>'], ['setting name { }', `${code(UI.PROPS.setting)}. The type is ${code(['switch', 'choice', 'number', 'color'])}`]])}
 <h2>Values</h2>${table([['VFO', 'After <code>vfo.</code>, <code>active.</code>, <code>a.</code> and so on: ' + code([...UI.FIELDS, 'rx_frequency_part', 'tx_frequency_part'])], ['Radio', code(UI.GLOBALS)], ['Your settings', '<code>setting.name</code>']])}
+<p><code>smeter</code> is whole S units, 0 to 9, for text. <code>signal_level</code> is dB above S0 for a <code>meter</code>: S9 is 54 and S9 +40 dB is 94. <code>dbm</code> is the strength in dBm: S9 is −93, or −73 below 30 MHz.</p>
+<p><code>heard_tone</code> is the tone the Tone Monitor detects, such as 88.5 or D023. It is <code>none</code> when no tone is heard or the Tone Monitor is off.</p>
+<h2>Settings in every layout</h2>${table(Object.entries(UI.BUILTIN_SETTINGS).map(([k, S]) => [k, `${S.kind === 2 ? `${S.lo} to ${S.hi} pixels, ` : 'A colour, '}default <code>${S.default}</code>`]))}<p>They shape every <code>meter</code>. To change a default: <code>setting segment_gap { default: 1; }</code></p>
+<h2>Icons</h2>${table([['value: scan;', 'Always the same icon: ' + code(UI.ICONS)], ['value: vfo.mode;', 'The icon follows the field: ' + code(Object.keys(UI.ICON_OF))]])}
 <h2>Words to compare with</h2>${table(Object.entries(UI.ENUMS).filter(([k]) => k !== 'tx_tone').map(([k, v]) => [k, code(v)]))}
 <h2>Built-in colours</h2>${code(UI.BUILTIN.map(c => c[0]))}`;
 
